@@ -142,9 +142,9 @@ menu:
     title: '<#20252b>Магазин усилителей'
     currency-money: <white>💰</white>
 
-    currency-tokens: <#c5a2f2>премиум-жетонов
+    currency-tokens: ' <#c5a2f2>премиум-жетонов'
 
-    price: '<#8c8c8c>• <#b8b8b8>Цена: <#edbf70><price> <currency>'
+    price: '<#8c8c8c>• <#b8b8b8>Цена: <#edbf70><price><currency>'
 
     confirm-title: '<#20252b>Подтвердите покупку'
     confirm-name: <#8ed6aa>Купить талон
@@ -164,7 +164,7 @@ menu:
     - <#edbf70><b>Информация:</b>
     - '<#8c8c8c>• <#b8b8b8>Эффект: <#8ec8f4><type> <#8ed6aa><multiplier>'
     - '<#8c8c8c>• <#b8b8b8>Длительность: <#edbf70><duration>'
-    - '<#8c8c8c>• <#b8b8b8>Цена: <#edbf70><price> <currency>'
+    - '<#8c8c8c>• <#b8b8b8>Цена: <#edbf70><price><currency>'
     - ''
     - <#b8b8b8>Активируйте талон <#8ed6aa>ПКМ<#b8b8b8>, когда будете готовы.
     - ''
@@ -243,7 +243,7 @@ menu:
       - ''
       - '<#e36d6d>Нажмите, чтобы продолжить'
     cost-free: '<#79c99e>бесплатно'
-    cost-coins: '<#92bed8><amount> <white>💰</white>'
+    cost-coins: '<#92bed8><amount><white>💰</white>'
     progress-kept: '<#e6fff3>После выхода уровень и опыт сохранятся.'
     progress-reset: '<#e36d6d>После выхода уровень и опыт будут сброшены.'
     blocked-locked: '<#e6fff3>Эта профессия ещё не открыта.'

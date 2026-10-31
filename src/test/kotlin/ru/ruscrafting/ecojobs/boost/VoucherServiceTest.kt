@@ -143,7 +143,8 @@ class VoucherServiceTest : StringSpec({
                 lines[lines.lastIndex - 1] shouldBe ""
                 lines.last().contains(if (shopPreview) "ЛКМ" else "ПКМ") shouldBe true
                 lines.any { it.contains("Цена:") } shouldBe shopPreview
-                lines.any { it.contains("1500 💰") } shouldBe (shopPreview && currency == ShopCurrency.MONEY)
+                lines.any { it.contains("1500💰") } shouldBe (shopPreview && currency == ShopCurrency.MONEY)
+                lines.any { it.contains("1500 премиум-жетонов") } shouldBe (shopPreview && currency == ShopCurrency.TOKENS)
                 lines.none { it.contains("<tier>") || it.contains("<action>") || it.contains("<price>") } shouldBe true
                 lore.forEach { it.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC) shouldBe net.kyori.adventure.text.format.TextDecoration.State.FALSE }
                 val output = project.resolve("build/boost-lore-snapshots")

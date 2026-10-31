@@ -442,8 +442,8 @@ class JobsMenuMockBukkitTest : StringSpec({
                 every { job.resetsOnQuit } returns true
                 h.menu.open(h.player, card)
                 val body = screens.last().body.joinToString { plain(it.text) }
-                body.contains("Вступление: 125.5 💰") shouldBe true
-                body.contains("Выход: 25 💰") shouldBe true
+                body.contains("Вступление: 125.5💰") shouldBe true
+                body.contains("Выход: 25💰") shouldBe true
                 body.contains("уровень и опыт будут сброшены") shouldBe true
                 val glyphs = screens.last().body.flatMap { it.text.textDescendants() }
                     .filter { "💰" in it.content() }
@@ -479,7 +479,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 every { h.ecoJobs.activeJobs(h.player) } returns emptyList()
                 every { job.joinPrice } returns coinPrice({ 40.0 }, { false })
                 h.menu.open(h.player, JobsView.JobCard("miner", JobsView.Main))
-                screens.last().body.joinToString { plain(it.text) }.contains("Недостаточно монет. Для действия нужно: 40 💰") shouldBe true
+                screens.last().body.joinToString { plain(it.text) }.contains("Недостаточно монет. Для действия нужно: 40💰") shouldBe true
                 screens.last().buttons.none { it.id.value == "action" } shouldBe true
                 verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
             }
@@ -511,7 +511,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 joinFee = 20.0
                 click("action")
                 verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
-                screens.last().body.joinToString { plain(it.text) }.contains("Вступление: 20 💰") shouldBe true
+                screens.last().body.joinToString { plain(it.text) }.contains("Вступление: 20💰") shouldBe true
                 affordable = false
                 click("action")
                 verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
@@ -527,7 +527,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 click("confirm")
                 verify(exactly = 0) { h.ecoJobs.leave(any(), any()) }
                 val revised = screens.last().body.joinToString { plain(it.text) }
-                revised.contains("Выход: 30 💰") shouldBe true
+                revised.contains("Выход: 30💰") shouldBe true
                 revised.contains("уровень и опыт будут сброшены") shouldBe true
                 affordable = false
                 click("confirm")

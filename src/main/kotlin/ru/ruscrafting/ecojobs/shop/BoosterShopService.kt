@@ -28,7 +28,12 @@ interface ShopPaymentGateway {
 }
 enum class PaymentOutcome { ACCEPTED, REJECTED, UNKNOWN }
 interface ShopDeliveryGateway { fun hasRoom(playerId: UUID): Boolean; fun contains(playerId: UUID, voucherId: UUID): Boolean; fun deliver(playerId: UUID, itemBytes: ByteArray): DeliveryOutcome; fun save(playerId: UUID): Boolean }
-enum class DeliveryOutcome { DELIVERED, FULL, FAILED }
+enum class DeliveryOutcome {
+    DELIVERED,
+    /** The inventory confirmed that no item was inserted. */
+    FULL,
+    FAILED,
+}
 enum class PurchaseState { RESERVED, CHARGING, CHARGED, DELIVERING, DELIVERED, FAILED }
 
 data class ShopPurchase(val id: UUID, val playerId: UUID, val presetId: String, val voucherId: UUID, val price: BoosterPrice, val createdAt: Instant, val voucherBytes: String, val state: PurchaseState)
@@ -149,8 +154,11 @@ class BoosterShopService(
                             DeliveryOutcome.DELIVERED -> if (delivery.save(playerId)) null else PurchaseResult.DeliveryFailed
                         }
                     }.thenCompose { rejected ->
-                        if (rejected != null) CompletableFuture.completedFuture(rejected)
-                        else transition(delivering, PurchaseState.DELIVERED).thenApply { PurchaseResult.Delivered(it) }
+                        when (rejected) {
+                            null -> transition(delivering, PurchaseState.DELIVERED).thenApply { PurchaseResult.Delivered(it) }
+                            PurchaseResult.InventoryFull -> transition(delivering, PurchaseState.CHARGED).thenApply { rejected }
+                            else -> CompletableFuture.completedFuture(rejected)
+                        }
                     }
                 }
             }
@@ -166,6 +174,11 @@ class BoosterShopService(
 class PlayerShopDeliveryGateway(private val player: Player, private val vouchers: VoucherService) : ShopDeliveryGateway {
     override fun hasRoom(playerId: UUID) = player.isOnline && player.inventory.storageContents.any { it == null || it.type.isAir }
     override fun contains(playerId: UUID, voucherId: UUID) = player.isOnline && player.inventory.contents.any { vouchers.matchesVoucherId(it, voucherId) }
-    override fun deliver(playerId: UUID, itemBytes: ByteArray) = runCatching { if (!player.isOnline) DeliveryOutcome.FAILED else if (player.inventory.addItem(ItemStack.deserializeBytes(itemBytes)).isEmpty()) DeliveryOutcome.DELIVERED else DeliveryOutcome.FULL }.getOrDefault(DeliveryOutcome.FAILED)
+    override fun deliver(playerId: UUID, itemBytes: ByteArray): DeliveryOutcome = runCatching {
+        if (!player.isOnline) return@runCatching DeliveryOutcome.FAILED
+        val voucher = ItemStack.deserializeBytes(itemBytes)
+        require(voucher.amount == 1 && !voucher.type.isAir)
+        if (player.inventory.addItem(voucher).isEmpty()) DeliveryOutcome.DELIVERED else DeliveryOutcome.FULL
+    }.getOrDefault(DeliveryOutcome.FAILED)
     override fun save(playerId: UUID) = runCatching { check(player.isOnline); player.saveData(); true }.getOrDefault(false)
 }

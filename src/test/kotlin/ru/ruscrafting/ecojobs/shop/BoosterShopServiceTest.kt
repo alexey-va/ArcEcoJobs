@@ -101,6 +101,70 @@ class BoosterShopServiceTest : StringSpec({
     "unknown provider remains pending and does not retry" { val p = UUID.randomUUID(); val pay = Pay(PaymentOutcome.UNKNOWN); val root = Files.createTempDirectory("shop"); val s = service(root, pay); s.buy(p, preset(), Deliver()).join() shouldBe PurchaseResult.PaymentPending; s.buy(p, preset(), Deliver()).join() shouldBe PurchaseResult.PaymentPending; pay.charges shouldBe 0 }
     "delivery failure after charge remains recoverable without a second charge" { val p = UUID.randomUUID(); val pay = Pay(); val d = Deliver(result = DeliveryOutcome.FAILED); val root = Files.createTempDirectory("shop"); service(root, pay).buy(p, preset(), d).join() shouldBe PurchaseResult.DeliveryFailed; pay.charges shouldBe 1; d.result = DeliveryOutcome.DELIVERED; service(root, pay).buy(p, preset(), d).join() shouldBe PurchaseResult.PaymentPending; d.bytes.size shouldBe 1; pay.charges shouldBe 1 }
     "full inventory rejects before reserving payment" { val p = UUID.randomUUID(); val pay = Pay(); val d = Deliver(room = false); service(Files.createTempDirectory("shop"), pay).buy(p, preset(), d).join() shouldBe PurchaseResult.InventoryFull; pay.charges shouldBe 0 }
+    for (currency in ShopCurrency.entries) {
+        "lost last slot after $currency charge can recover the same voucher without another charge" {
+            val player = UUID.randomUUID()
+            val root = Files.createTempDirectory("shop")
+            val journal = AtomicShopPurchaseStore(root)
+            val offer = preset().copy(price = BoosterPrice(currency, BigDecimal("90")))
+            val pay = if (currency == ShopCurrency.TOKENS) TokenPay() else Pay()
+            val delivery = object : Deliver() {
+                override fun deliver(playerId: UUID, itemBytes: ByteArray) =
+                    if (room) super.deliver(playerId, itemBytes) else DeliveryOutcome.FULL
+            }
+            var original: ShopPurchase? = null
+            val racingStore = object : ShopPurchaseStore by journal {
+                override fun update(purchase: ShopPurchase): ShopPurchase = journal.update(purchase).also {
+                    if (it.state == PurchaseState.DELIVERING) {
+                        original = it
+                        delivery.room = false
+                    }
+                }
+            }
+            val shop = BoosterShopService({ true }, racingStore, pay, storage, nativeWork) { _, voucherId, _ ->
+                voucherId.toString().encodeToByteArray()
+            }
+
+            shop.buy(player, offer, delivery).join() shouldBe PurchaseResult.InventoryFull
+            pay.charges shouldBe 1
+            delivery.bytes.size shouldBe 0
+            delivery.saves shouldBe 0
+
+            val started = requireNotNull(original)
+            val reopened = AtomicShopPurchaseStore(root)
+            val paid = requireNotNull(reopened.findOpen(player, offer.id))
+            paid.state shouldBe PurchaseState.CHARGED
+            paid.id shouldBe started.id
+            paid.voucherId shouldBe started.voucherId
+            paid.price shouldBe offer.price
+            val restartedShop = BoosterShopService({ true }, reopened, pay, storage, nativeWork) { _, _, _ ->
+                error("Recovery must use the original voucher")
+            }
+            restartedShop.buy(player, offer, delivery).join() shouldBe PurchaseResult.InventoryFull
+            delivery.room = true
+            restartedShop.buy(player, offer, delivery).join() shouldBe PurchaseResult.Delivered(paid.copy(state = PurchaseState.DELIVERED))
+            delivery.bytes.single().decodeToString() shouldBe started.voucherId.toString()
+            delivery.saves shouldBe 1
+            pay.charges shouldBe 1
+            AtomicShopPurchaseStore(root).findOpen(player, offer.id) shouldBe null
+        }
+    }
+
+    "unconfirmed save after inventory insertion remains pending without replay" {
+        val player = UUID.randomUUID()
+        val root = Files.createTempDirectory("shop")
+        val pay = Pay()
+        val delivery = object : Deliver() {
+            override fun save(playerId: UUID): Boolean = false
+        }
+
+        service(root, pay).buy(player, preset(), delivery).join() shouldBe PurchaseResult.DeliveryFailed
+        AtomicShopPurchaseStore(root).findOpen(player, preset().id)?.state shouldBe PurchaseState.DELIVERING
+        service(root, pay).buy(player, preset(), delivery).join() shouldBe PurchaseResult.PaymentPending
+        delivery.bytes.size shouldBe 1
+        pay.charges shouldBe 1
+    }
+
     "delivering without the voucher remains pending and never reissues bytes" {
         val p = UUID.randomUUID(); val root = Files.createTempDirectory("shop"); val store = AtomicShopPurchaseStore(root)
         val purchase = ShopPurchase(UUID.randomUUID(), p, "workday", UUID.randomUUID(), preset().price!!, java.time.Instant.now(), "AQ==", PurchaseState.DELIVERING)

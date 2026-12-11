@@ -61,7 +61,8 @@ it does not replace providers or merge the two plugins' class trees.
 
 For a local run, prepare empty disposable Redis on localhost:6385 and MySQL on
 localhost:33306 (database/user `arcecojobs_e2e`, password `arcecojobs-e2e`)
-and build the same upstream source:
+and place the ARC and ArcCore JARs verified against the workflow's SHA-256 pins
+under `build/e2e-dependencies/`. Build the same upstream source:
 
 ```bash
 git clone https://github.com/Auxilor/EcoJobs.git e2e-ecojobs
@@ -69,7 +70,14 @@ git -C e2e-ecojobs checkout --detach 110b9597ec93d78685b8e63ee136d75d63f8c97e
 cd e2e-ecojobs
 ./gradlew --no-daemon libreforgeJar
 cd ..
-./gradlew --no-daemon plugwrightTest
+(
+  set -e
+  python3 src/test/e2e/fixtures/refresh-chat-glyph-catalog.py --once
+  python3 src/test/e2e/fixtures/refresh-chat-glyph-catalog.py --heartbeat &
+  glyph_heartbeat_pid=$!
+  trap 'kill "$glyph_heartbeat_pid" 2>/dev/null || true' EXIT
+  ./gradlew --no-daemon plugwrightTest
+)
 ```
 
 An already built upstream distribution can be supplied with
@@ -80,11 +88,12 @@ as GitHub artifacts even when tests fail.
 
 ## Paired ARC work-time check
 
-CI builds ARC at the immutable source revision in `.github/workflows/e2e.yml`
-and stages the real plugin with `-Pe2eArcJar=/absolute/path/to/ARC.jar`.
-The generated support config marks ARC as required: missing/disabled telemetry
-fails the paired scenario. Without this property, the existing native jobs
-checks run with no ARC dependency. Runtime hash lines are retained in CI output.
+CI downloads the published ARC 1.4.572 and ArcCore 0.1.28 runtime JARs and
+verifies their SHA-256 hashes before staging them. The generated support config
+requires ARC telemetry for the paired scenario. The tested plugin JARs and
+their checksums are retained as CI artifacts. Local paths can be supplied with
+`-Pe2eArcJar=/absolute/path/to/ARC.jar` and
+`-Pe2eArcCoreJar=/absolute/path/to/ArcCore.jar`.
 
 The paired scenario opens menus and evaluates placeholders, then makes real
 melee kills under the native EcoJobs filters. Its fixture pays money every third

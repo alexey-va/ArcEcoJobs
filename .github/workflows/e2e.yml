@@ -62,32 +62,25 @@ jobs:
       - name: Build the official EcoJobs runtime distribution
         working-directory: e2e-ecojobs
         run: ./gradlew --no-daemon libreforgeJar
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: alexey-va/ARC
-          ref: 2e76378c7b329fc654cba108bb02cd5bafdb2f22
-          path: e2e-arc
-      - name: Build the pinned ARC runtime
-        working-directory: e2e-arc
-        run: ./gradlew --no-daemon shadowJar
-      - name: Record staged runtime hashes
-        id: arc-runtime
+      - name: Download pinned ARC and ArcCore runtimes
         shell: bash
         run: |
-          shopt -s extglob nullglob
-          arc_jars=(e2e-arc/build/libs/ARC-!(*-plain).jar)
-          if [[ ${#arc_jars[@]} -ne 1 || ! -f "${arc_jars[0]}" ]]; then
-            echo "Expected exactly one packaged ARC JAR" >&2
-            exit 1
-          fi
-          echo "jar=$GITHUB_WORKSPACE/${arc_jars[0]}" >> "$GITHUB_OUTPUT"
-          sha256sum \
-            "e2e-ecojobs/bin/EcoJobs v2026.33.jar" \
-            "${arc_jars[0]}"
+          set -euo pipefail
+          mkdir -p build/e2e-dependencies
+          fetch_provider() {
+            local name="$1" version="$2" checksum="$3"
+            local jar="$name-$version.jar"
+            curl --fail --location --silent --show-error --retry 4 \
+              --connect-timeout 15 --max-time 300 --retry-max-time 420 \
+              "https://repo.rus-crafting.ru/grocermc/ru/ruscrafting/$name/$version/$jar" \
+              --output "build/e2e-dependencies/$jar"
+            printf '%s  %s\n' "$checksum" "build/e2e-dependencies/$jar" | sha256sum --check
+          }
+          fetch_provider ARC 1.4.572 ce0d1961f3ce96c07cd883c76a7e6fd34f85f60bf50d700e5851227cce5270f8
+          fetch_provider ArcCore 0.1.28 fb136467b825648025322f9252cd203874ac7864dc769112932380015a57466a
+          sha256sum "e2e-ecojobs/bin/EcoJobs v2026.33.jar"
       - name: Run ArcEcoJobs on real Paper
         shell: bash
-        env:
-          ARC_RUNTIME_JAR: ${{ steps.arc-runtime.outputs.jar }}
         run: |
           set -o pipefail
           mkdir -p build
@@ -96,9 +89,7 @@ jobs:
             >> build/chat-glyph-catalog-heartbeat.log 2>&1 &
           glyph_heartbeat_pid=$!
           trap 'kill "$glyph_heartbeat_pid" 2>/dev/null || true; wait "$glyph_heartbeat_pid" 2>/dev/null || true' EXIT
-          ./gradlew --no-daemon plugwrightTest \
-            -Pe2eArcJar="$ARC_RUNTIME_JAR" \
-            2>&1 | tee build/plugwright-e2e.log
+          ./gradlew --no-daemon plugwrightTest 2>&1 | tee build/plugwright-e2e.log
           kill -0 "$glyph_heartbeat_pid" || {
             echo "Disposable ARC glyph catalog heartbeat stopped during the E2E run" >&2
             exit 1
@@ -109,7 +100,8 @@ jobs:
             echo "Expected exactly one packaged ArcEcoJobs JAR" >&2
             exit 1
           fi
-          sha256sum "${plugin_jars[0]}" "$ARC_RUNTIME_JAR" > build/tested-plugin-sha256.txt
+          sha256sum "${plugin_jars[0]}" build/e2e-dependencies/{ARC-1.4.572,ArcCore-0.1.28}.jar \
+            > build/tested-plugin-sha256.txt
       - name: Verify durable exploration claims
         env:
           E2E_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
@@ -134,7 +126,8 @@ jobs:
           if-no-files-found: error
           path: |
             build/libs/ArcEcoJobs-*.jar
-            e2e-arc/build/libs/ARC-*.jar
+            build/e2e-dependencies/ARC-1.4.572.jar
+            build/e2e-dependencies/ArcCore-0.1.28.jar
             build/tested-plugin-sha256.txt
       - name: Upload Paper logs
         if: always()

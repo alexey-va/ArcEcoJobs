@@ -123,7 +123,12 @@ val e2eSupportJar by tasks.registering(Jar::class) {
 
 val ecoJobsRuntimeJar = providers.gradleProperty("e2eEcoJobsJar")
     .orElse(layout.projectDirectory.file("e2e-ecojobs/bin/EcoJobs v2026.33.jar").asFile.absolutePath)
-val arcRuntimeJar = providers.gradleProperty("e2eArcJar").map { file(it) }
+val arcRuntimeJar = providers.gradleProperty("e2eArcJar")
+    .map { file(it) }
+    .orElse(layout.buildDirectory.file("e2e-dependencies/ARC-1.4.572.jar").map { it.asFile })
+val arcCoreRuntimeJar = providers.gradleProperty("e2eArcCoreJar")
+    .map { file(it) }
+    .orElse(layout.buildDirectory.file("e2e-dependencies/ArcCore-0.1.28.jar").map { it.asFile })
 val e2eJobIds = listOf(
     "beekeeper", "builder", "enchanter", "explorer", "farmer", "fisherman",
     "lumberjack", "miner", "slayer", "smelter", "toolsmith"
@@ -183,11 +188,13 @@ plugwright {
         }
         file("plugins/ArcEcoJobsE2ESupport.jar", e2eSupportJar.get().archiveFile.get().asFile)
         file("plugins/RedisEconomy/config.yml", projectDir.resolve("src/test/e2e/fixtures/rediseconomy.yml"))
+        file("plugins/ARC.jar", arcRuntimeJar.get())
+        file("plugins/ArcCore.jar", arcCoreRuntimeJar.get())
         file("plugins/ARC/modules/metrics.yml", projectDir.resolve("src/test/e2e/fixtures/arc-metrics.yml"))
         file("plugins/ARC/modules/redis.yml", projectDir.resolve("src/test/e2e/fixtures/arc-redis.yml"))
+        file("plugins/ArcCore/modules/redis.yml", projectDir.resolve("src/test/e2e/fixtures/arc-redis.yml"))
         file("plugins/ARC/modules/ops-http.yml", projectDir.resolve("src/test/e2e/fixtures/arc-ops-http.yml"))
-        file("plugins/ArcEcoJobsE2ESupport/config.yml", "require-arc: ${arcRuntimeJar.isPresent}\n")
-        arcRuntimeJar.orNull?.let { file("plugins/ARC.jar", it) }
+        file("plugins/ArcEcoJobsE2ESupport/config.yml", "require-arc: true\n")
     }
 }
 tasks.named("plugwrightTest") { dependsOn(prepareEcoJobsRuntime, e2eSupportJar) }

@@ -61,8 +61,8 @@ it does not replace providers or merge the two plugins' class trees.
 
 For a local run, prepare empty disposable Redis on localhost:6385 and MySQL on
 localhost:33306 (database/user `arcecojobs_e2e`, password `arcecojobs-e2e`)
-and place the ARC and ArcCore JARs verified against the workflow's SHA-256 pins
-under `build/e2e-dependencies/`. Build the same upstream source:
+and place the ARC, ArcCore, and RedisEconomy JARs verified against the workflow's
+SHA-256 pins under `build/e2e-dependencies/`. Build the same upstream source:
 
 ```bash
 git clone https://github.com/Auxilor/EcoJobs.git e2e-ecojobs
@@ -88,12 +88,13 @@ as GitHub artifacts even when tests fail.
 
 ## Paired ARC work-time check
 
-CI downloads the published ARC 1.4.572 and ArcCore 0.1.28 runtime JARs and
-verifies their SHA-256 hashes before staging them. The generated support config
-requires ARC telemetry for the paired scenario. The tested plugin JARs and
-their checksums are retained as CI artifacts. Local paths can be supplied with
-`-Pe2eArcJar=/absolute/path/to/ARC.jar` and
-`-Pe2eArcCoreJar=/absolute/path/to/ArcCore.jar`.
+CI downloads the published ARC 1.4.572, ArcCore 0.1.28, and RedisEconomy 4.5.12
+runtime JARs and verifies their SHA-256 hashes before staging them. The generated
+support config requires ARC telemetry for the paired scenario. CI retains the
+tested plugin JARs and their checksums. Local paths can be supplied with
+`-Pe2eArcJar=/absolute/path/to/ARC.jar`,
+`-Pe2eArcCoreJar=/absolute/path/to/ArcCore.jar`, and
+`-Pe2eRedisEconomyJar=/absolute/path/to/rediseconomy-4.5.12.jar`.
 
 The paired scenario opens menus and evaluates placeholders, then makes real
 melee kills under the native EcoJobs filters. Its fixture pays money every third

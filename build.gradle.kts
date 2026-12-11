@@ -129,6 +129,9 @@ val arcRuntimeJar = providers.gradleProperty("e2eArcJar")
 val arcCoreRuntimeJar = providers.gradleProperty("e2eArcCoreJar")
     .map { file(it) }
     .orElse(layout.buildDirectory.file("e2e-dependencies/ArcCore-0.1.28.jar").map { it.asFile })
+val redisEconomyRuntimeJar = providers.gradleProperty("e2eRedisEconomyJar")
+    .map { file(it) }
+    .orElse(layout.buildDirectory.file("e2e-dependencies/rediseconomy-4.5.12.jar").map { it.asFile })
 val e2eJobIds = listOf(
     "beekeeper", "builder", "enchanter", "explorer", "farmer", "fisherman",
     "lumberjack", "miner", "slayer", "smelter", "toolsmith"
@@ -164,7 +167,6 @@ plugwright {
         url("https://cdn.modrinth.com/data/Vebnzrzj/versions/b0mk8uS6/LuckPerms-Bukkit-5.5.71.jar")
         url("https://github.com/PlaceholderAPI/PlaceholderAPI/releases/download/2.12.3/PlaceholderAPI-2.12.3.jar")
         url("https://github.com/MilkBowl/Vault/releases/download/1.7.3/Vault.jar")
-        url("https://repo.rus-crafting.ru/grocermc/ru/ruscrafting/thirdparty/rediseconomy/4.5.12/rediseconomy-4.5.12.jar")
     }
     writeFiles {
         file("server.properties", projectDir.resolve("src/test/e2e/fixtures/server.properties"))
@@ -187,6 +189,7 @@ plugwright {
             file("plugins/EcoJobs/jobs/$jobId.yml", projectDir.resolve("src/test/e2e/fixtures/ecojobs/jobs/$jobId.yml"))
         }
         file("plugins/ArcEcoJobsE2ESupport.jar", e2eSupportJar.get().archiveFile.get().asFile)
+        file("plugins/rediseconomy-4.5.12.jar", redisEconomyRuntimeJar.get())
         file("plugins/RedisEconomy/config.yml", projectDir.resolve("src/test/e2e/fixtures/rediseconomy.yml"))
         file("plugins/ARC.jar", arcRuntimeJar.get())
         file("plugins/ArcCore.jar", arcCoreRuntimeJar.get())

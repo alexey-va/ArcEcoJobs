@@ -62,14 +62,14 @@ jobs:
       - name: Build the official EcoJobs runtime distribution
         working-directory: e2e-ecojobs
         run: ./gradlew --no-daemon libreforgeJar
-      - name: Download pinned ARC and ArcCore runtimes
+      - name: Download pinned Paper providers
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build/e2e-dependencies
           fetch_provider() {
             local name="$1" version="$2" checksum="$3"
-            local jar="$name-$version.jar"
+            local jar="${name##*/}-$version.jar"
             curl --fail --location --silent --show-error --retry 4 \
               --connect-timeout 15 --max-time 300 --retry-max-time 420 \
               "https://repo.rus-crafting.ru/grocermc/ru/ruscrafting/$name/$version/$jar" \
@@ -78,6 +78,7 @@ jobs:
           }
           fetch_provider ARC 1.4.572 ce0d1961f3ce96c07cd883c76a7e6fd34f85f60bf50d700e5851227cce5270f8
           fetch_provider ArcCore 0.1.28 fb136467b825648025322f9252cd203874ac7864dc769112932380015a57466a
+          fetch_provider thirdparty/rediseconomy 4.5.12 7ccd1c5fbc43ab1a3345f4c9705b71aa39fbbbd457647c1808629bc86884e51f
           sha256sum "e2e-ecojobs/bin/EcoJobs v2026.33.jar"
       - name: Run ArcEcoJobs on real Paper
         shell: bash
@@ -100,7 +101,7 @@ jobs:
             echo "Expected exactly one packaged ArcEcoJobs JAR" >&2
             exit 1
           fi
-          sha256sum "${plugin_jars[0]}" build/e2e-dependencies/{ARC-1.4.572,ArcCore-0.1.28}.jar \
+          sha256sum "${plugin_jars[0]}" build/e2e-dependencies/{ARC-1.4.572,ArcCore-0.1.28,rediseconomy-4.5.12}.jar \
             > build/tested-plugin-sha256.txt
       - name: Verify durable exploration claims
         env:
@@ -128,6 +129,7 @@ jobs:
             build/libs/ArcEcoJobs-*.jar
             build/e2e-dependencies/ARC-1.4.572.jar
             build/e2e-dependencies/ArcCore-0.1.28.jar
+            build/e2e-dependencies/rediseconomy-4.5.12.jar
             build/tested-plugin-sha256.txt
       - name: Upload Paper logs
         if: always()

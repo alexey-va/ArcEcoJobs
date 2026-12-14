@@ -367,7 +367,9 @@ class JobsMenu(
         val pages = pageCount(jobs.size, content.size)
         val current = view.copy(page = view.page.coerceIn(1, pages))
         val inventory = inventory(player, current, if (view.activeOnly) "menu.catalog.title-active" else "menu.catalog.title")
-        jobs.page(current.page, content.size).forEachIndexed { index, job ->
+        val visibleJobs = jobs.page(current.page, content.size)
+        val workerCounts = ecoJobs.onlineWorkerCounts(visibleJobs)
+        visibleJobs.forEachIndexed { index, job ->
             val state = when {
                 ecoJobs.active(player, job) -> locale.render("menu.catalog.state-active", player)
                 ecoJobs.has(player, job) -> locale.render("menu.catalog.state-available", player)
@@ -378,7 +380,7 @@ class JobsMenu(
                 "level" to text(ecoJobs.level(player, job)),
                 "max" to text(job.maxLevel),
                 "state" to state,
-                "workers" to text(ecoJobs.onlineWorkers(job)),
+                "workers" to text(workerCounts[index]),
             )))
         }
         if (jobs.isEmpty()) inventory.setItem(element(current, "empty"), item(settings().guiItems["empty"], player, "menu.catalog.empty-name", "menu.catalog.empty-lore"))

@@ -38,6 +38,7 @@ import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Bukkit
 import org.bukkit.Material
+import org.bukkit.OfflinePlayer
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.event.inventory.InventoryAction
 import org.bukkit.event.inventory.InventoryClickEvent
@@ -61,6 +62,33 @@ import java.nio.file.Path
 import java.util.Locale
 
 class JobsMenuMockBukkitTest : StringSpec({
+    "visible worker counts read each online profile once and reflect changes on the next page render" {
+        MockBukkitTestRuntime.open().use { paper ->
+            requireSupportedMockBukkit {
+                menuHarness(paper).use { h ->
+                    val miner = mockk<Job>()
+                    val farmer = mockk<Job>()
+                    val other = paper.addPlayer("FarmerQA")
+                    val visible = listOf(farmer, miner)
+                    var otherJobs = listOf(farmer, miner, miner)
+                    var reads = 0
+                    every { h.ecoJobs.activeJobs(any()) } answers {
+                        reads++
+                        if (firstArg<OfflinePlayer>().uniqueId == other.uniqueId) otherJobs else listOf(miner)
+                    }
+
+                    h.ecoJobs.onlineWorkerCounts(emptyList()).size shouldBe 0
+                    reads shouldBe 0
+                    h.ecoJobs.onlineWorkerCounts(visible).toList() shouldBe listOf(1, 2)
+                    reads shouldBe 2
+                    otherJobs = emptyList()
+                    h.ecoJobs.onlineWorkerCounts(visible).toList() shouldBe listOf(0, 1)
+                    reads shouldBe 4
+                }
+            }
+        }
+    }
+
     "main menu renders a complete localized inventory and navigates through real Paper events" {
         MockBukkitTestRuntime.open().use { paper ->
             requireSupportedMockBukkit {
@@ -203,7 +231,6 @@ class JobsMenuMockBukkitTest : StringSpec({
                     every { harness.ecoJobs.requiredXp(harness.player, job) } returns "100"
                     every { harness.ecoJobs.progress(harness.player, job) } returns 0.0
                     every { harness.ecoJobs.rank(harness.player, job) } returns null
-                    every { harness.ecoJobs.onlineWorkers(job) } returns 0
 
                     harness.menu.open(harness.player, JobsView.JobCard("miner", JobsView.Main))
                     harness.player.openInventory.topInventory.getItem(40)?.type shouldBe Material.GRAY_DYE
@@ -910,7 +937,6 @@ private fun mockJob(h: JobsMenuHarness): Job {
     every { h.ecoJobs.requiredXp(h.player, job) } returns "100"
     every { h.ecoJobs.progress(h.player, job) } returns 0.0
     every { h.ecoJobs.rank(h.player, job) } returns null
-    every { h.ecoJobs.onlineWorkers(job) } returns 0
     every { h.ecoJobs.rewards(h.player, job, any()) } returns listOf(Component.text("Награда за уровень"))
     return job
 }

@@ -135,7 +135,18 @@ class EcoJobsBridge(
         return !active(player, job)
     }
 
-    fun onlineWorkers(job: Job): Int = Bukkit.getOnlinePlayers().count { active(it, job) }
+    fun onlineWorkerCounts(jobs: List<Job>): IntArray {
+        val counts = IntArray(jobs.size)
+        if (jobs.isEmpty()) return counts
+        for (player in Bukkit.getOnlinePlayers()) {
+            // hasJobActive uses activeJobs.contains, but builds the entire list on every call.
+            val active = activeJobs(player)
+            for (index in jobs.indices) {
+                if (jobs[index] in active) counts[index]++
+            }
+        }
+        return counts
+    }
 
     fun name(job: Job): Component = legacy(job.name)
     fun description(job: Job): Component = legacy(job.description)

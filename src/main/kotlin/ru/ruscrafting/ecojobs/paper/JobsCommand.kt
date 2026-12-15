@@ -39,6 +39,13 @@ class JobsCommand(
     private val guardSummary: () -> String = { "unavailable" },
 ) : CommandExecutor, TabCompleter {
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
+        // The guild's personal list is also the normal entry point for staff.
+        // An explicit player argument still goes through the administrative route.
+        if (sender is Player && args.size == 2 && args[0].equals("boost", true) && args[1].equals("list", true) &&
+            sender.hasPermission("arcecojobs.use")) {
+            menu.openBoosts(sender)
+            return true
+        }
         if (sender is Player && menu.openAdminCommand(sender, args.toList())) return true
         return Invocation(sender, sender::sendMessage).run(args)
     }

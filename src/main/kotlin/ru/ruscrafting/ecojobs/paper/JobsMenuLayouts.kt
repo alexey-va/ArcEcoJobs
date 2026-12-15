@@ -67,7 +67,7 @@ class JobsMenuLayouts(dataRoot: Path) {
             JobsView.Main -> MAIN
             is JobsView.Catalog -> CATALOG
             is JobsView.JobCard -> JOB
-            is JobsView.LeaveConfirm -> LEAVE
+            is JobsView.LeaveConfirm, is JobsView.JoinConfirm -> LEAVE
             is JobsView.Levels -> LEVELS
             is JobsView.Earnings -> EARNINGS
             is JobsView.EarningsHours -> EARNINGS_HOURS

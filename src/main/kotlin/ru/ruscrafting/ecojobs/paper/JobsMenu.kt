@@ -58,6 +58,7 @@ sealed interface JobsView {
     data object Main : JobsView
     data class Catalog(val activeOnly: Boolean, val page: Int, val back: JobsView) : JobsView
     data class JobCard(val jobId: String, val back: JobsView) : JobsView
+    data class JoinConfirm(val back: JobCard) : JobsView
     data class LeaveConfirm(val jobId: String, val back: JobsView) : JobsView
     data class Levels(val jobId: String, val page: Int, val back: JobsView) : JobsView
     data class Earnings(val jobId: String, val page: Int, val back: JobsView) : JobsView
@@ -141,20 +142,22 @@ class JobsMenu(
         val membership: JobMembership? = null,
         var detailSlot: Int? = null,
         var revision: Long = 0,
+        var processing: Boolean = false,
     )
 
-    fun openRoot(player: Player, presentation: JobsMenuPresentation? = null) {
-        val next = presentation ?: settings().menuPresentation
+    fun openRoot(player: Player, presentation: JobsMenuPresentation? = null) =
+        openEntry(player, JobsView.Main, presentation ?: settings().menuPresentation)
+
+    fun openShop(player: Player) = openEntry(player, JobsView.Shop(1, JobsView.Main), settings().menuPresentation)
+
+    fun openBoosts(player: Player) = openEntry(player, JobsView.Boosts(null, 1, JobsView.Main), settings().menuPresentation)
+
+    private fun openEntry(player: Player, view: JobsView, next: JobsMenuPresentation) {
         if (next == JobsMenuPresentation.DIALOG) dialogs.beginFlow(player)
         dismiss(player, closeDialog = next != JobsMenuPresentation.DIALOG)
-        directEntryViews[player.uniqueId] = JobsView.Main
+        directEntryViews[player.uniqueId] = view
         presentations[player.uniqueId] = next
-        open(player)
-    }
-
-    fun openShop(player: Player) = openRoot(player).also {
-        directEntryViews[player.uniqueId] = JobsView.Shop(1, JobsView.Main)
-        open(player, JobsView.Shop(1, JobsView.Main))
+        open(player, view)
     }
 
     private fun usesDialog(player: Player) = presentations[player.uniqueId] == JobsMenuPresentation.DIALOG
@@ -232,6 +235,7 @@ class JobsMenu(
             JobsView.Main -> openMain(player)
             is JobsView.Catalog -> openCatalog(player, view)
             is JobsView.JobCard -> openJobCard(player, view)
+            is JobsView.JoinConfirm -> openJoin(player, view)
             is JobsView.LeaveConfirm -> openLeave(player, view)
             is JobsView.Levels -> openLevels(player, view)
             is JobsView.Earnings -> openEarnings(player, view)
@@ -263,6 +267,7 @@ class JobsMenu(
                     JobsView.Main -> clickMain(player, slot)
                     is JobsView.Catalog -> clickCatalog(player, view, slot)
                     is JobsView.JobCard -> clickJobCard(player, view, slot)
+                    is JobsView.JoinConfirm -> clickJoin(player, view, slot)
                     is JobsView.LeaveConfirm -> clickLeave(player, view, slot)
                     is JobsView.Levels -> clickPaged(player, view, slot, pageCount(ecoJobs.job(view.jobId)?.maxLevel ?: 0, content(view, player).size))
                     is JobsView.Earnings -> clickEarnings(player, view, slot)
@@ -320,15 +325,17 @@ class JobsMenu(
     private fun openMain(player: Player) {
         val view = JobsView.Main
         val inventory = inventory(player, view, "menu.main.title")
+        val active = ecoJobs.activeJobs(player)
+        val limit = ecoJobs.limit(player)
         inventory.setItem(element(view, "profile"), playerHead(player, "menu.main.profile-name", "menu.main.profile-lore", mapOf(
             "player" to text(player.name),
-            "active" to text(ecoJobs.activeJobs(player).size),
-            "limit" to text(ecoJobs.limit(player)),
+            "active" to text(active.size),
+            "limit" to text(limit),
             "level" to text(ecoJobs.totalLevel(player)),
         )))
         inventory.setItem(element(view, "catalog"), item(settings().guiItems.catalog, player, "menu.main.catalog-name", "menu.main.catalog-lore"))
-        inventory.setItem(element(view, "active"), item(settings().guiItems["main-active"], player, "menu.main.active-name", "menu.main.active-lore", mapOf(
-            "active" to text(ecoJobs.activeJobs(player).size),
+        if (active.isNotEmpty() || !usesDialog(player)) inventory.setItem(element(view, "active"), item(settings().guiItems["main-active"], player, "menu.main.active-name", "menu.main.active-lore", mapOf(
+            "active" to text(active.size),
         )))
         inventory.setItem(element(view, "leaderboard"), item(settings().guiItems["main-leaderboard"], player, "menu.main.leaderboard-name", "menu.main.leaderboard-lore"))
         inventory.setItem(element(view, "boosts"), item(settings().guiItems["main-boosts"], player, "menu.main.boosts-name", "menu.main.boosts-lore", mapOf(
@@ -383,7 +390,9 @@ class JobsMenu(
                 "workers" to text(workerCounts[index]),
             )))
         }
-        if (jobs.isEmpty()) inventory.setItem(element(current, "empty"), item(settings().guiItems["empty"], player, "menu.catalog.empty-name", "menu.catalog.empty-lore"))
+        if (jobs.isEmpty()) inventory.setItem(element(current, "empty"), if (view.activeOnly) {
+            item(settings().guiItems["empty"], player, "menu.catalog.empty-name", "menu.catalog.empty-lore")
+        } else item(settings().guiItems["empty"], player, "menu.catalog.no-jobs"))
         navigation(inventory, player, current, current.page, pages)
         show(player, current, inventory)
     }
@@ -435,7 +444,8 @@ class JobsMenu(
         )))
         when {
             active -> inventory.setItem(element(view, "action"), item(settings().guiItems["job-leave"], player, "menu.job.leave-name", "menu.job.leave-lore", conditions))
-            membership.canJoin -> inventory.setItem(element(view, "action"), item(settings().guiItems["job-join"], player, "menu.job.join-name", "menu.job.join-lore", conditions))
+            membership.canJoin -> inventory.setItem(element(view, "action"), item(settings().guiItems["job-join"], player,
+                if (membership.joinCost.free) "menu.job.join-name" else "menu.job.review-name", "menu.job.join-lore", conditions))
             else -> inventory.setItem(element(view, "action"), item(settings().guiItems["job-unavailable"], player, "menu.job.unavailable-name", "menu.job.unavailable-lore", conditions))
         }
         inventory.setItem(element(view, "back"), backItem(player))
@@ -465,19 +475,44 @@ class JobsMenu(
                             mapOf("job" to ecoJobs.name(job), "reason" to joinReason(player, membership))))
                         open(player, view)
                     }
-                    ecoJobs.join(player, job) -> {
-                        player.sendMessage(locale.render("message.joined", player, mapOf("job" to ecoJobs.name(job))))
-                        open(player, view)
-                    }
-                    else -> {
-                        player.sendMessage(locale.render("message.join-failed", player,
-                            mapOf("job" to ecoJobs.name(job), "reason" to joinReason(player, ecoJobs.membership(player, job)))))
-                        open(player, view)
-                    }
+                    !membership.joinCost.free -> open(player, JobsView.JoinConfirm(view))
+                    else -> join(player, job, view)
                 }
             }
             element(view, "back") -> open(player, view.back)
         }
+    }
+
+    private fun openJoin(player: Player, view: JobsView.JoinConfirm) {
+        val job = ecoJobs.job(view.back.jobId) ?: return open(player, view.back)
+        val membership = ecoJobs.membership(player, job)
+        if (!membership.canJoin || membership.joinCost.free) return open(player, view.back)
+        val frame = inventory(player, view, "menu.job.confirm-title")
+        val values = membershipText(player, membership) + ("job" to ecoJobs.name(job))
+        frame.setItem(element(view, "confirm"), item(settings().guiItems.confirm, player,
+            "menu.job.confirm-name", "menu.job.confirm-lore", values))
+        frame.setItem(element(view, "cancel"), backItem(player))
+        show(player, view, frame, membership)
+    }
+
+    private fun clickJoin(player: Player, view: JobsView.JoinConfirm, slot: Int) {
+        if (slot == element(view, "cancel")) return open(player, view.back)
+        if (slot != element(view, "confirm")) return
+        val job = ecoJobs.job(view.back.jobId) ?: return open(player, view.back)
+        val membership = ecoJobs.membership(player, job)
+        if (membershipChanged(player, view, membership)) return
+        if (!membership.canJoin || membership.joinCost.free) return open(player, view.back)
+        join(player, job, view.back)
+    }
+
+    private fun join(player: Player, job: Job, card: JobsView.JobCard) {
+        if (ecoJobs.join(player, job)) {
+            player.sendMessage(locale.render("message.joined", player, mapOf("job" to ecoJobs.name(job))))
+        } else {
+            player.sendMessage(locale.render("message.join-failed", player,
+                mapOf("job" to ecoJobs.name(job), "reason" to joinReason(player, ecoJobs.membership(player, job)))))
+        }
+        open(player, card)
     }
 
     private fun openLeave(player: Player, view: JobsView.LeaveConfirm) {
@@ -489,7 +524,11 @@ class JobsMenu(
         val available = membership.leaveCost.affordable
         inventory.setItem(element(view, "confirm"), item(
             if (available) settings().guiItems.confirm else settings().guiItems["job-unavailable"], player,
-            if (available) "menu.leave.confirm-name" else "menu.leave.unavailable-name",
+            when {
+                !available -> "menu.leave.unavailable-name"
+                membership.leaveCost.free -> "menu.leave.confirm-name"
+                else -> "menu.leave.confirm-paid"
+            },
             if (available) "menu.leave.confirm-lore" else "menu.leave.unavailable-lore", conditions,
         ))
         inventory.setItem(element(view, "cancel"), item(settings().guiItems.cancel, player, "menu.leave.cancel-name", "menu.leave.cancel-lore"))
@@ -554,7 +593,8 @@ class JobsMenu(
         val leaving = view is JobsView.LeaveConfirm
         val changed = shown.active != current.active || if (leaving) {
             !shown.leaveCost.sameTerms(current.leaveCost) || shown.resetsProgress != current.resetsProgress
-        } else !shown.joinCost.sameTerms(current.joinCost)
+        } else !shown.joinCost.sameTerms(current.joinCost) || view is JobsView.JoinConfirm &&
+            (!shown.leaveCost.sameTerms(current.leaveCost) || shown.resetsProgress != current.resetsProgress)
         if (changed) {
             player.sendMessage(locale.render("message.conditions-changed", player))
             open(player, view)
@@ -862,65 +902,103 @@ class JobsMenu(
             if (job == null) "menu.boosts.title" else "menu.boosts.title-job",
             mapOf("job" to (job?.let(ecoJobs::name)?.let(::titleText) ?: Component.empty())),
         )
-        val summaryJobs = job?.let { listOf(it.id) } ?: ecoJobs.jobs().map { it.id }
-        val summaryXp = summaryJobs.maxOfOrNull { boosts.multiplier(player, it, BoostType.XP) } ?: 1.0
-        val summaryMoney = summaryJobs.maxOfOrNull { boosts.multiplier(player, it, BoostType.MONEY) } ?: 1.0
-        inventory.setItem(element(currentView, "summary"), item(settings().guiItems["boosts-summary"], player, "menu.boosts.summary-name", "menu.boosts.summary-lore", mapOf(
-            "xp_multiplier" to text(formatMultiplier(summaryXp)),
-            "money_multiplier" to text(formatMultiplier(summaryMoney)),
-        )))
+        if (!usesDialog(player)) {
+            val summaryJobs = job?.let { listOf(it.id) } ?: ecoJobs.jobs().map { it.id }
+            val summaryXp = summaryJobs.maxOfOrNull { boosts.multiplier(player, it, BoostType.XP) } ?: 1.0
+            val summaryMoney = summaryJobs.maxOfOrNull { boosts.multiplier(player, it, BoostType.MONEY) } ?: 1.0
+            inventory.setItem(element(currentView, "summary"), item(settings().guiItems["boosts-summary"], player, "menu.boosts.summary-name", "menu.boosts.summary-lore", mapOf(
+                "xp_multiplier" to text(formatMultiplier(summaryXp)),
+                "money_multiplier" to text(formatMultiplier(summaryMoney)),
+            )))
+        }
         applicable.page(currentView.page, content.size).forEachIndexed { index, boost ->
             inventory.setItem(content[index], boostItem(player, boost))
         }
-        if (applicable.isEmpty()) inventory.setItem(element(currentView, "empty"), item(settings().guiItems["empty"], player, "menu.boosts.empty-name", "menu.boosts.empty-lore"))
+        if (applicable.isEmpty()) inventory.setItem(element(currentView, "empty"), item(settings().guiItems["empty"], player,
+            if (job == null) "menu.boosts.empty-name" else "menu.boosts.empty-job-name", "menu.boosts.empty-lore"))
         navigation(inventory, player, currentView, currentView.page, pages)
         show(player, currentView, inventory)
     }
 
-    private fun shopOffers(): List<BoosterPreset> = boosters().values()
-        .filter { it.enabled && it.shopVisible && it.price != null }
-        .sortedWith(compareBy({ it.price!!.currency != ShopCurrency.MONEY }, { it.price!!.amount }, { it.id }))
+    private fun shopPages(player: Player, view: JobsView.Shop): List<List<BoosterPreset>> {
+        val offers = boosters().values().filter { it.enabled && it.shopVisible && it.price != null }
+        val pageSize = content(view, player).size
+        if (!usesDialog(player)) return offers
+            .sortedWith(compareBy({ it.price!!.currency }, { it.price!!.amount }, { it.id })).chunked(pageSize)
+        // A whole row compares the available durations of the same effect.
+        // Even a partially disabled catalog must never put two currencies on one page.
+        return ShopCurrency.entries.flatMap { currency ->
+            offers.filter { it.price!!.currency == currency }
+                .sortedWith(compareBy({ it.type }, { it.duration }, { it.price!!.amount }, { it.id }))
+                .chunked(pageSize)
+        }
+    }
 
-    private fun openShop(player: Player, view: JobsView.Shop) {
-        val offers = shopOffers()
+    private fun offerValues(player: Player, preset: BoosterPreset): Map<String, Component> {
+        val price = requireNotNull(preset.price)
+        return mapOf(
+            "type" to locale.render("menu.shop.effect-${preset.type.token}", player),
+            "jobs" to jobsLabel(preset.jobs, player),
+            "multiplier" to text(Multipliers.format(preset.multiplierBasisPoints)),
+            "duration" to text(locale.duration(preset.duration, player)),
+            "price" to text(price.amount.toPlainString()),
+            "currency" to shopCurrency(player, price.currency),
+            "currency_name" to locale.render("menu.shop.name-${price.currency.name.lowercase()}", player),
+            "benefit" to locale.render(preset.item.nameKey, player),
+        )
+    }
+
+    private fun openShop(player: Player, view: JobsView.Shop, feedback: Component? = null) {
+        val pages = shopPages(player, view)
         val content = content(view, player)
-        val pages = pageCount(offers.size, content.size)
-        val current = view.copy(page = view.page.coerceIn(1, pages))
-        val inventory = inventory(player, current, "menu.shop.title")
-        offers.page(current.page, content.size).forEachIndexed { index, preset ->
-            val stack = vouchers.create(preset, player, shopPreview = true)
+        val current = view.copy(page = view.page.coerceIn(1, pages.size.coerceAtLeast(1)))
+        val offers = pages.getOrNull(current.page - 1).orEmpty()
+        val currency = offers.firstOrNull()?.price?.currency
+        val title = if (usesDialog(player) && currency != null) "menu.shop.title-${currency.name.lowercase()}" else "menu.shop.title"
+        val inventory = inventory(player, current, title)
+        offers.forEachIndexed { index, preset ->
+            val stack = if (usesDialog(player)) {
+                item(preset.item.material, player, "menu.shop.offer-name", "menu.shop.offer-lore", offerValues(player, preset))
+            } else vouchers.create(preset, player, shopPreview = true)
             inventory.setItem(content[index], stack)
         }
-        navigation(inventory, player, current, current.page, pages)
+        if (offers.isEmpty()) inventory.setItem(element(current, "empty"), item(settings().guiItems["empty"], player, "menu.shop.empty-name"))
+        navigation(inventory, player, current, current.page, pages.size)
+        if (usesDialog(player)) {
+            if (feedback != null) inventory.setItem(element(current, "summary"), ItemStack(Material.PAPER).apply {
+                editMeta { it.displayName(feedback.decoration(TextDecoration.ITALIC, false)) }
+            })
+            fun switchCurrency(slot: String, index: Int, icon: GuiItemDefinition) {
+                val destination = pages.getOrNull(index)?.firstOrNull()?.price?.currency ?: return
+                if (destination == currency) return
+                inventory.setItem(element(current, slot), item(icon, player, "menu.shop.switch-${destination.name.lowercase()}", "menu.shop.switch-lore"))
+            }
+            switchCurrency("previous", current.page - 2, settings().guiItems.previous)
+            switchCurrency("next", current.page, settings().guiItems.next)
+        }
         show(player, current, inventory)
     }
 
     private fun clickShop(player: Player, view: JobsView.Shop, slot: Int) {
-        val offers = shopOffers()
+        val pages = shopPages(player, view)
         val content = content(view, player)
         val index = content.indexOf(slot)
         if (index >= 0) {
-            val preset = offers.page(view.page, content.size).getOrNull(index) ?: return
+            val preset = pages.getOrNull(view.page - 1)?.getOrNull(index) ?: return
             open(player, JobsView.ShopConfirm(preset, view))
             return
         }
         if (slot == element(view, "back")) open(player, view.back)
         else if (slot == element(view, "previous") && view.page > 1) open(player, view.copy(page = view.page - 1))
-        else if (slot == element(view, "next") && view.page < pageCount(offers.size, content.size)) open(player, view.copy(page = view.page + 1))
+        else if (slot == element(view, "next") && view.page < pages.size) open(player, view.copy(page = view.page + 1))
     }
 
     private fun openShopConfirm(player: Player, view: JobsView.ShopConfirm) {
         val preset = boosters().get(view.preset.id)
         if (preset == null || preset != view.preset) return open(player, view.back)
         val frame = inventory(player, view, "menu.shop.confirm-title")
-        frame.setItem(element(view, "confirm"), item(settings().guiItems.confirm, player, "menu.shop.confirm-name", "menu.shop.confirm-lore", mapOf(
-            "price" to locale.text(view.preset.price!!.amount.toPlainString()),
-            "currency" to shopCurrency(player, view.preset.price.currency),
-            "benefit" to locale.render(preset.item.nameKey, player),
-            "type" to locale.type(preset.type, player),
-            "multiplier" to locale.text(Multipliers.format(preset.multiplierBasisPoints)),
-            "duration" to locale.text(locale.duration(preset.duration, player)),
-        )))
+        frame.setItem(element(view, "confirm"), item(settings().guiItems.confirm, player,
+            "menu.shop.confirm-name", "menu.shop.confirm-lore", offerValues(player, preset)))
         frame.setItem(element(view, "cancel"), item(settings().guiItems.cancel, player, "menu.shop.cancel-name", "menu.shop.cancel-lore"))
         show(player, view, frame)
     }
@@ -932,15 +1010,22 @@ class JobsMenu(
         if (slot == element(view, "cancel")) return open(player, view.back)
         if (slot != element(view, "confirm")) return
         val preset = boosters().get(view.preset.id)
-        if (preset != view.preset) return player.sendMessage(locale.render("message.shop-unavailable", player))
-        if (!shopPurchases.add(player.uniqueId)) return
+        if (preset != view.preset) {
+            player.sendMessage(locale.render("message.shop-unavailable", player))
+            return open(player, view.back)
+        }
+        if (!shopPurchases.add(player.uniqueId)) {
+            player.sendMessage(locale.render("dialog.shop.processing", player))
+            return
+        }
         val expected = activeFrames[player.uniqueId]
+        expected?.processing = true
         val purchase = shop?.buy(player.uniqueId, preset, PlayerShopDeliveryGateway(player, vouchers))
             ?: java.util.concurrent.CompletableFuture.completedFuture(PurchaseResult.ShopDisabled)
         purchase.whenCompleteSync(callbacks) { result, failure ->
             shopPurchases.remove(player.uniqueId)
-            if (!player.isOnline || activeFrames[player.uniqueId] !== expected) return@whenCompleteSync
             if (failure != null) plugin.logger.log(java.util.logging.Level.SEVERE, "Could not complete job booster purchase", failure)
+            if (!player.isOnline) return@whenCompleteSync
             val key = when (result) {
                 is PurchaseResult.Delivered, is PurchaseResult.Recovered -> "message.shop-purchased"
                 PurchaseResult.ShopDisabled -> "message.shop-disabled"
@@ -950,8 +1035,17 @@ class JobsMenu(
                 PurchaseResult.PaymentFailed, PurchaseResult.DeliveryFailed, null -> "message.shop-failed"
                 PurchaseResult.Unavailable -> "message.shop-unavailable"
             }
-            player.sendMessage(locale.render(key, player))
-            open(player, view.back)
+            val paid = when (result) {
+                is PurchaseResult.Delivered -> result.purchase.price
+                is PurchaseResult.Recovered -> result.purchase.price
+                else -> null
+            }
+            val feedback = locale.render(key, player, paid?.let {
+                mapOf("price" to text(it.amount.toPlainString()), "currency" to shopCurrency(player, it.currency))
+            }.orEmpty())
+            player.sendMessage(feedback)
+            if (activeFrames[player.uniqueId] !== expected) return@whenCompleteSync
+            if (view.back is JobsView.Shop) openShop(player, view.back, feedback) else open(player, view.back)
         }
     }
 
@@ -1157,9 +1251,30 @@ class JobsMenu(
         val screen = JobsDialogScreens.screen(
             player, active.view, active.frame, layouts, locale, active.detailSlot,
             escapeGoesBack(player),
+            direct = isDirectEntry(player.uniqueId, active.view),
+            processing = active.processing,
+            careers = if (active.view == JobsView.Main) {
+                // Keep larger, operator-defined catalogs on the paged path.
+                ecoJobs.jobs().takeIf { it.size <= 12 }.orEmpty().map { job ->
+                    val role = when {
+                        ecoJobs.active(player, job) -> JobsDialogStyle.Role.SELECTED
+                        ecoJobs.has(player, job) -> JobsDialogStyle.Role.AVAILABLE
+                        else -> JobsDialogStyle.Role.UNAVAILABLE
+                    }
+                    JobsDialogScreens.Career(job.id, titleText(ecoJobs.name(job)), ecoJobs.description(job),
+                        ecoJobs.level(player, job), job.maxLevel, role)
+                }
+            } else emptyList(),
+            openJob = { id ->
+                if (current()) {
+                    if (player.hasPermission("arcecojobs.use")) open(player, JobsView.JobCard(id, JobsView.Main))
+                    else dismiss(player)
+                }
+            },
             actionable = { id, index -> dialogActionable(player, active.view, id, index, active.membership) },
             role = { id, index -> dialogRole(player, active.view, id, index, active.membership) },
-            forward = { id, index -> dialogForward(active.view, id, index) },
+            forward = { id, index -> dialogForward(active.view, id, index) ||
+                active.view is JobsView.JobCard && id == "action" && active.membership?.joinCost?.free == false },
             click = { slot -> if (current()) dispatchClick(player, active.view, slot) },
             detail = { slot -> if (current()) { active.detailSlot = slot; showDialog(player, active) } },
             close = { if (current()) dismiss(player) },
@@ -1184,6 +1299,7 @@ class JobsMenu(
         JobsView.Main -> null
         is JobsView.Catalog -> view.back
         is JobsView.JobCard -> view.back
+        is JobsView.JoinConfirm -> view.back
         is JobsView.LeaveConfirm -> view.back
         is JobsView.Levels -> view.back
         is JobsView.Earnings -> view.back
@@ -1203,6 +1319,7 @@ class JobsMenu(
         return when {
             entry is JobsView.Main && view is JobsView.Main -> true
             entry is JobsView.Shop && view is JobsView.Shop -> true
+            entry is JobsView.Boosts && view is JobsView.Boosts -> entry.jobId == view.jobId
             else -> entry == view
         }
     }
@@ -1222,6 +1339,7 @@ class JobsMenu(
                 "earnings" -> settings().earnings.enabled && earnings() != null
                 else -> id in setOf("scale", "leaderboard", "boosts")
             }
+            is JobsView.JoinConfirm -> id == "confirm" && membership?.canJoin == true
             is JobsView.LeaveConfirm -> id == "confirm" && membership?.leaveCost?.affordable == true
             is JobsView.ShopConfirm -> id == "confirm" || id == "cancel"
             is JobsView.Earnings -> id == "summary"
@@ -1283,7 +1401,7 @@ class JobsMenu(
                 membership?.leaveCost?.affordable == true -> JobsDialogStyle.Role.DESTRUCTIVE
                 else -> JobsDialogStyle.Role.UNAVAILABLE
             }
-            is JobsView.ShopConfirm -> if (id == "confirm") JobsDialogStyle.Role.SAVE else JobsDialogStyle.Role.DEFAULT
+            is JobsView.ShopConfirm, is JobsView.JoinConfirm -> if (id == "confirm") JobsDialogStyle.Role.SAVE else JobsDialogStyle.Role.DEFAULT
             is JobsView.Earnings -> if (id == "summary") JobsDialogStyle.Role.PERSONAL else JobsDialogStyle.Role.DEFAULT
             is JobsView.LeaderboardSelector -> if (id == "global") JobsDialogStyle.Role.PROGRESSION else JobsDialogStyle.Role.DEFAULT
             is JobsView.Help -> when (id) {
@@ -1329,7 +1447,12 @@ class JobsMenu(
     private fun element(view: JobsView, id: String): Int = layouts.slot(view, id)
 
     private fun content(view: JobsView, player: Player): List<Int> = layouts.region(view, "content").let {
-        if (usesDialog(player) && view !is JobsView.EarningsHours) it.take(if (view is JobsView.Earnings) 6 else 8) else it
+        if (!usesDialog(player)) it else when (view) {
+            is JobsView.EarningsHours -> it
+            is JobsView.Earnings -> it.take(6)
+            is JobsView.Shop -> it.take(9)
+            else -> it.take(8)
+        }
     }
 
     private fun leaderboardPageSize(player: Player): Int =
@@ -1424,11 +1547,12 @@ class JobsMenu(
     private fun boostItem(player: Player, boost: BoostInstance): ItemStack = item(
         Material.EXPERIENCE_BOTTLE,
         player,
-        "menu.boosts.entry-name",
-        "menu.boosts.entry-lore",
+        if (usesDialog(player)) "dialog.boosts.effect" else "menu.boosts.entry-name",
+        if (usesDialog(player)) "dialog.boosts.scope" else "menu.boosts.entry-lore",
         mapOf(
             "multiplier" to text(Multipliers.format(boost.multiplierBasisPoints)),
             "type" to locale.type(boost.type, player),
+            "effect" to locale.render("menu.shop.effect-${boost.type.token}", player),
             "jobs" to jobsLabel(boost.jobs, player),
             "duration" to text(locale.duration(Duration.between(Instant.now(), boost.expiresAt).coerceAtLeast(Duration.ZERO), player)),
             "instance" to text(boost.instanceId.toString().take(8)),

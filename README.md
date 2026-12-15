@@ -4,13 +4,19 @@ Native Paper dialogs are the default for `/arcjobs`, `/jobs`, and `/job`.
 All existing views share the same data and actions with the original inventory menu.
 Use `/arcjobs inventory` for that fallback, `/arcjobs dialog` to open a dialog explicitly,
 or set `gui.presentation: inventory` and reload to change the server default.
-Dialogs share ARC's Escape preference (`arc-menu-escape`): Back is the default and
-returns to the parent, while an explicit `close` value returns to the game. The native footer follows that preference; Back remains
-available in both modes. Internal navigation and earnings updates replace the dialog
-directly without closing the window first. Each section has its own introductory text;
-missing new locale entries fall back to bundled translations without rewriting overrides.
-Navigation retains the selected presentation; a fresh root command uses the configured default.
-Dialogs include an explicit Close button so pending data loads cannot reopen a closed screen.
+The native jobs board opens each profession directly for catalogs of up to 12 jobs.
+Larger catalogs keep the paged list. Free jobs can be selected from the job card.
+Joining a paid job and leaving any job require a second screen with the current terms.
+
+`/arcjobs boost list` shows the player's own boosts, including for staff with player access.
+`/arcjobs boost list <player>` retains the administrative permission checks.
+`/arcjobs shop` opens the shop directly. Native shop pages separate coins and
+tokens. A voucher is charged only after the player confirms the displayed price.
+
+The native footer returns to the previous screen or closes a direct entry.
+Dialogs follow ARC's Escape preference (`arc-menu-escape`). Navigation preserves
+the selected presentation. A fresh root command uses the configured default.
+Missing locale entries fall back to bundled translations without rewriting overrides.
 
 ArcEcoJobs is the RusCrafting interface addon for EcoJobs 2026.33. EcoJobs
 continues to own profession progression; ArcEcoJobs adds the player and admin

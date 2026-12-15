@@ -46,7 +46,7 @@ message:
   booster-disabled: '<prefix><#e36d6d>Booster preset <id> is disabled.'
   booster-given: '<prefix><#79c99e>Gave <amount> × <id> to <player>.'
   booster-received: '<prefix><#e6fff3>You received <amount> × <item><#e6fff3>.'
-  shop-purchased: '<prefix><#79c99e>The booster was delivered to your inventory.'
+  shop-purchased: '<prefix><#9bd48d>Voucher delivered. Price <#f4d87a><price><currency>'
   shop-disabled: '<prefix><#e36d6d>The booster shop is closed right now.'
   shop-insufficient: '<prefix><#e36d6d>You do not have enough currency for this purchase.'
   shop-failed: '<prefix><#e36d6d>The purchase did not finish. Try again later.'
@@ -92,44 +92,44 @@ menu:
     title: '<#20252b>Jobs'
     profile-name: '<#e6fff3><player>'
     profile-lore:
-      - '<#8c8c8c>Your profession journey'
       - ''
-      - '<#e6fff3>Active: <#92bed8><active>/<limit>'
-      - '<#e6fff3>Total level: <#92bed8><level>'
+      - '<#b8b8b8>Jobs taken <#9bd48d><active> of <limit>   <#b8b8b8>Total level <#92bed8><level>'
     catalog-name: '<#92bed8>Job catalog'
     catalog-lore:
-      - '<#e6fff3>Every available path'
-      - '<#8c8c8c>Compare progress and choose a job'
       - ''
-      - '<#92bed8>Click to open'
+      - '<#b8b8b8>Choose a job and see which tasks earn money.'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— open'
     active-name: '<#92bed8>My jobs'
     active-lore:
-      - '<#e6fff3>Active jobs: <#92bed8><active>'
-      - '<#8c8c8c>Continue progressing or change direction'
       - ''
-      - '<#92bed8>Click to open'
-    leaderboard-name: '<#92bed8>Leaders'
+      - '<#b8b8b8>Your progress and earnings across <#92bed8><active> jobs.'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— open'
+    leaderboard-name: '<#92bed8>Rankings'
     leaderboard-lore:
-      - '<#e6fff3>Overall and per-job rankings'
-      - '<#8c8c8c>Compared by level and XP'
       - ''
-      - '<#92bed8>Click to open'
-    boosts-name: '<#92bed8>Boosts'
+      - '<#b8b8b8>Compare levels and XP with other players.'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— open'
+    boosts-name: '<#92bed8>My boosts'
     boosts-lore:
-      - '<#e6fff3>Active: <#92bed8><count>'
-      - '<#8c8c8c>Money, XP, jobs, and time remaining'
       - ''
-      - '<#92bed8>Click to open'
-    shop-name: '<#92bed8>Booster shop'
+      - '<#b8b8b8>Effects and time left. Active boosts <#92bed8><count>'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— open'
+    shop-name: '<#92bed8>Boost shop'
     shop-lore:
-      - '<#e6fff3>Buy boosts with premium tokens'
-      - '<#92bed8>Click to open'
-    help-name: '<#92bed8>How jobs work'
-    help-lore:
-      - '<#e6fff3>Levels, rewards, and boosters'
-      - '<#8c8c8c>A concise guide without command clutter'
       - ''
-      - '<#92bed8>Click to open'
+      - '<#b8b8b8>XP and income vouchers for coins or tokens.'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— open'
+    help-name: '<#92bed8>How to earn'
+    help-lore:
+      - ''
+      - '<#b8b8b8>Learn how to start, check earnings and use a voucher.'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— open'
     admin-name: '<#d8a657>Management'
     admin-lore:
       - '<#e6fff3>Diagnostics and booster presets'
@@ -138,97 +138,107 @@ menu:
       - '<#d8a657>Click to open'
 
   shop:
-    action: <#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>Left-click <#b8b8b8>— review purchase
+    action: '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>Left-click <#b8b8b8>— review purchase'
     title: '<#20252b>Booster shop'
-    currency-money: <white>💰</white>
-
-    currency-tokens: ' <#c5a2f2>premium tokens'
-
+    currency-money: '<white>💰</white>'
+    currency-tokens: '<white></white>'
     price: '<#8c8c8c>• <#b8b8b8>Price: <#edbf70><price><currency>'
-
     confirm-title: '<#20252b>Confirm purchase'
-    confirm-name: <#8ed6aa>Buy voucher
-
-    cancel-name: <#b8b8b8>Back
-
+    confirm-name: '<#9bd48d>Buy voucher for <price><currency>'
+    cancel-name: '<#b8b8b8>Back'
     cancel-lore:
-    - ''
-    - <#b8b8b8>Return to the shop without buying.
-    - ''
-    - <#8c8c8c>[<#8ec8f4>▶<#8c8c8c>] <#8ec8f4>Left-click <#b8b8b8>— go back
-
+      - ''
+      - '<#b8b8b8>Return to the shop without buying.'
+      - ''
+      - '<#8c8c8c>[<#8ec8f4>▶<#8c8c8c>] <#8ec8f4>Left-click <#b8b8b8>— go back'
     confirm-lore:
-    - ''
-    - <#b8b8b8>Payment delivers a voucher to your inventory.
-    - ''
-    - <#edbf70><b>Information:</b>
-    - '<#8c8c8c>• <#b8b8b8>Effect: <#8ec8f4><type> <#8ed6aa><multiplier>'
-    - '<#8c8c8c>• <#b8b8b8>Duration: <#edbf70><duration>'
-    - '<#8c8c8c>• <#b8b8b8>Price: <#edbf70><price><currency>'
-    - ''
-    - <#b8b8b8>Use <#8ed6aa>right-click<#b8b8b8> on the voucher when ready.
-    - ''
-    - <#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>Left-click <#b8b8b8>— buy
+      - ''
+      - '<#f4d87a><type> <#9bd48d><multiplier>  <#e8dfd2>·  <duration>'
+      - '<#c4abff><jobs>'
+      - ''
+      - '<#b8b8b8>Total <#f4d87a><price><currency> <#b8b8b8>(<currency_name>)'
+      - ''
+      - '<#b8b8b8>You will receive <#f4d87a>one voucher<#b8b8b8> in your inventory.'
+      - '<#b8b8b8>To start the timer, <#9bd48d>right-click with the voucher in hand<#b8b8b8>.'
+      - '<#b8b8b8>Once activated, time runs even while offline.'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— buy'
+    title-money: '<#20252b>Boost shop · Coins'
+    title-tokens: '<#20252b>Boost shop · Tokens'
+    name-money: 'coins'
+    name-tokens: 'premium tokens'
+    switch-money: '<#92bed8>Pay with coins'
+    switch-tokens: '<#92bed8>Pay with tokens'
+    switch-lore: '<#e8dfd2>Show vouchers priced in the other currency.'
+    effect-all: 'Income and XP'
+    effect-xp: 'XP'
+    effect-money: 'Income'
+    empty-name: '<#e8dfd2>There are no vouchers on sale right now.'
+    offer-name: '<white><type> <#9bd48d><multiplier> <#e8dfd2>· <duration> · <#f4d87a><price><currency>'
+    offer-lore:
+      - '<#c4abff><jobs>'
+      - '<#e8dfd2>Currency — <#f4d87a><currency_name>'
+      - ''
+      - '<#e8dfd2>Review the purchase before paying.'
 
   catalog:
     title: '<#20252b>Job catalog'
     title-active: '<#20252b>My jobs'
     job-lore:
+      - ''
       - '<description>'
       - ''
-      - '<#e6fff3>Level: <#92bed8><level>/<max>'
-      - '<#e6fff3>Status: <state>'
-      - '<#e6fff3>Working now: <#92bed8><workers>'
+      - '<#b8b8b8>Level <#92bed8><level>/<max>  <state>'
+      - '<#b8b8b8>Working now <#92bed8><workers>'
       - ''
-      - '<#92bed8>Click to open the job card'
-    state-active: '<#79c99e>active'
-    state-available: '<#92bed8>unlocked'
-    state-locked: '<#e36d6d>locked'
-    state-unavailable: '<#e36d6d>currently unavailable'
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— view requirements'
+    state-active: '<#9bd48d>Active job'
+    state-available: '<#92bed8>Job unlocked'
+    state-locked: '<#ffb277>Job locked'
+    state-unavailable: '<#ffb277>Unavailable right now'
     empty-name: '<#8c8c8c>No active jobs'
     empty-lore:
-      - '<#e6fff3>Open the catalog and choose a path.'
+      - ''
+      - '<#b8b8b8>Choose a job on the job board.'
+    no-jobs: '<#b8b8b8>No jobs are listed yet.'
 
   job:
     title: '<#20252b><job>'
     overview-name: '<#e6fff3><job>'
     overview-lore:
+      - ''
       - '<description>'
       - ''
-      - '<#e6fff3>Level: <#92bed8><level>/<max>'
-      - '<#e6fff3>XP: <#92bed8><xp>/<required>'
-      - '<#e6fff3>Progress: <#92bed8><progress>%'
-      - '<#e6fff3>Status: <state>'
+      - '<state>  <#b8b8b8>·  Level <#92bed8><level>/<max>'
+      - '<#b8b8b8>XP <#92bed8><xp> / <required> <#b8b8b8>(<progress>%)'
       - ''
-      - '<#e6fff3>Joining: <join_price>'
-      - '<#e6fff3>Leaving: <leave_price>'
+      - '<#b8b8b8>Joining: <join_price>  <#b8b8b8>·  Leaving: <leave_price>'
       - '<retention>'
-    scale-name: '<#92bed8>Level scale'
+    scale-name: '<#92bed8>Levels and rewards'
     scale-lore:
-      - '<#e6fff3>Requirements and rewards for each level'
-      - '<#8c8c8c>Maximum level: <max>'
       - ''
-      - '<#92bed8>Click to open'
-    leaderboard-name: '<#92bed8>Job leaders'
+      - '<#b8b8b8>XP and rewards up to <#92bed8>level <max><#b8b8b8>.'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— open'
+    leaderboard-name: '<#92bed8>Job rankings'
     leaderboard-lore:
-      - '<#e6fff3>Your rank: <#92bed8><rank>'
-      - '<#8c8c8c>Ranked by level and current XP'
       - ''
-      - '<#92bed8>Click to open'
+      - '<#b8b8b8>Your current rank <#92bed8><rank>'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— open'
     boosts-name: '<#92bed8>Job boosts'
     boosts-lore:
-      - '<#e6fff3>XP: <#92bed8><xp_multiplier>'
-      - '<#e6fff3>Money: <#92bed8><money_multiplier>'
-      - '<#8c8c8c>Details and remaining time'
       - ''
-      - '<#92bed8>Click to open'
-    join-name: '<#79c99e>Select this job'
+      - '<#b8b8b8>XP <#92bed8><xp_multiplier>   <#b8b8b8>Income <#f4d87a><money_multiplier>'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— open'
+    join-name: '<#9bd48d>Take this job'
     join-lore:
       - ''
-      - '<#e6fff3>Free slots: <#92bed8><free>'
-      - '<#e6fff3>Joining: <join_price>'
+      - '<#b8b8b8>Open slots <#92bed8><free>'
+      - '<#b8b8b8>Joining: <join_price>'
       - ''
-      - '<#79c99e>Click to join'
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— select'
     unavailable-name: '<#e36d6d>Job unavailable'
     unavailable-lore:
       - ''
@@ -236,33 +246,46 @@ menu:
     leave-name: '<#e36d6d>Leave this job'
     leave-lore:
       - ''
-      - '<#e6fff3>Leaving: <leave_price>'
+      - '<#b8b8b8>Leaving: <leave_price>'
       - '<retention>'
       - ''
-      - '<#8c8c8c>You will be asked to confirm'
+      - '<#b8b8b8>You will be asked to confirm before leaving.'
       - ''
-      - '<#e36d6d>Click to continue'
+      - '<#8c8c8c>[<#ff6b61>▶<#8c8c8c>] <#ff6b61>LMB <#b8b8b8>— continue'
     cost-free: '<#79c99e>free'
     cost-coins: '<#92bed8><amount><white>💰</white>'
     progress-kept: '<#e6fff3>Your level and XP will be kept after leaving.'
     progress-reset: '<#e36d6d>Your level and XP will be reset after leaving.'
     blocked-locked: '<#e6fff3>This job has not been unlocked yet.'
-    blocked-full: '<#e6fff3>All job slots are occupied: <#92bed8><used>/<limit><#e6fff3>. Free a slot in “My jobs”.'
+    blocked-full: '<#e6fff3>All slots are taken: <#92bed8><used>/<limit><#e6fff3>. Leave a job to free a slot.'
     blocked-coins: '<#e6fff3>Not enough coins. This action requires: <price><#e6fff3>.'
     blocked-cost: '<#e6fff3>Not enough currency or items. This action requires: <price><#e6fff3>.'
     blocked-inactive: '<#e6fff3>This job is no longer selected.'
     blocked-unavailable: '<#e6fff3>This action was declined. Try again later.'
-
-  leave:
-    title: '<#20252b>Leave <job>?'
-    confirm-name: '<#e36d6d>Yes, leave the job'
+    review-name: '<#9bd48d>Review joining fee'
+    confirm-title: '<#20252b>Take this job?'
+    confirm-name: '<#9bd48d>Join for <join_price>'
     confirm-lore:
       - ''
-      - '<#e6fff3>Job: <job>'
-      - '<#e6fff3>Leaving: <leave_price>'
+      - '<#ffb277><job>'
+      - ''
+      - '<#b8b8b8>Joining: <join_price>'
+      - '<#b8b8b8>Leaving: <leave_price>'
       - '<retention>'
       - ''
-      - '<#e36d6d>Click to confirm'
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— join'
+
+  leave:
+    title: '<#20252b>Leave this job?'
+    confirm-name: '<#ff6b61>Leave this job'
+    confirm-lore:
+      - ''
+      - '<#ffb277><job>'
+      - ''
+      - '<#b8b8b8>Leaving: <leave_price>'
+      - '<retention>'
+      - ''
+      - '<#8c8c8c>[<#ff6b61>▶<#8c8c8c>] <#ff6b61>LMB <#b8b8b8>— leave this job'
     unavailable-name: '<#e36d6d>Leaving is currently unavailable'
     unavailable-lore:
       - ''
@@ -273,7 +296,11 @@ menu:
       - '<leave_reason>'
     cancel-name: '<#79c99e>Stay'
     cancel-lore:
-      - '<#8c8c8c>Return to the job card'
+      - ''
+      - '<#b8b8b8>Return to the job without making changes.'
+      - ''
+      - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— stay'
+    confirm-paid: '<#ff6b61>Leave for <leave_price>'
 
   levels:
     title: '<#20252b><job> · levels'
@@ -368,57 +395,54 @@ menu:
       - '<#8c8c8c>Go back and try opening the ranking later.'
 
   boosts:
-    title: '<#20252b>Active boosts'
+    title: '<#20252b>My boosts'
     title-job: '<#20252b>Boosts · <job>'
-    summary-name: <#edbf70>Combined effect
-
+    summary-name: '<#edbf70>Strongest effect'
     summary-lore:
-    - ''
-    - '<#8c8c8c>• <#b8b8b8>Experience: <#8ec8f4><xp_multiplier>'
-    - '<#8c8c8c>• <#b8b8b8>Money: <#edbf70><money_multiplier>'
-    - ''
-    - <#b8b8b8>Matching boosts do not multiply each other.
-
-    entry-name: <#8ed6aa><multiplier> <#8c8c8c>· <#8ec8f4><type>
-
+      - ''
+      - '<#8c8c8c>• <#b8b8b8>Experience: <#8ec8f4><xp_multiplier>'
+      - '<#8c8c8c>• <#b8b8b8>Money: <#edbf70><money_multiplier>'
+      - ''
+      - '<#b8b8b8>Matching boosts do not multiply each other.'
+    entry-name: '<#8ed6aa><multiplier> <#8c8c8c>· <#8ec8f4><type>'
     entry-lore:
-    - ''
-    - <#b8b8b8>This boost is active.
-    - ''
-    - <#edbf70><b>Information:</b>
-    - '<#8c8c8c>• <#b8b8b8>Jobs: <#8ec8f4><jobs>'
-    - '<#8c8c8c>• <#b8b8b8>Remaining: <#edbf70><duration>'
-    - ''
-    - <#b8b8b8>Time continues while you are offline.
-
-    empty-name: '<#8c8c8c>No active boosts'
+      - ''
+      - '<#b8b8b8>This boost is active.'
+      - ''
+      - '<#edbf70><b>Information:</b>'
+      - '<#8c8c8c>• <#b8b8b8>Jobs: <#8ec8f4><jobs>'
+      - '<#8c8c8c>• <#b8b8b8>Remaining: <#edbf70><duration>'
+      - ''
+      - '<#b8b8b8>Time continues while you are offline.'
+    empty-name: '<#c4abff>No active boosts yet'
     empty-lore:
-    - ''
-    - <#b8b8b8>Use <#8ed6aa>right-click<#b8b8b8> to activate a job voucher.
-    - <#b8b8b8>You can trade it before activation.
+      - ''
+      - '<#b8b8b8>Hold a voucher and <#9bd48d>right-click<#b8b8b8> to activate it.'
+      - '<#b8b8b8>You can trade it before activation.'
+    empty-job-name: '<#c4abff>No boosts for this job'
 
   help:
-    title: '<#20252b>Jobs help'
-    jobs-name: '<#92bed8>Jobs'
+    title: '<#20252b>How to earn'
+    jobs-name: '<#ffb277>Take a job'
     jobs-lore:
-      - '<#e6fff3>Select jobs up to your permitted limit.'
-      - '<#e6fff3>Useful actions grant XP and money.'
-      - '<#8c8c8c>Conditions and rewards vary by job.'
-    levels-name: '<#92bed8>Levels'
+      - ''
+      - '<#b8b8b8>Open a job, check the terms and decide whether to join.'
+      - '<#b8b8b8>Complete its tasks to earn coins and job XP.'
+    levels-name: '<#ffb277>Check rewards'
     levels-lore:
-      - '<#e6fff3>Gain enough XP to unlock the next level.'
-      - '<#e6fff3>The level track shows requirements and rewards.'
-      - '<#8c8c8c>Open a level to see its details.'
-    boosts-name: '<#92bed8>Boosters'
+      - ''
+      - '<#b8b8b8>Open <#c4abff>Levels and rewards<#b8b8b8> to see what each level gives you.'
+      - '<#b8b8b8>Open <#c4abff>Earnings<#b8b8b8> to see totals by day and hour.'
+    boosts-name: '<#ffb277>Use a voucher'
     boosts-lore:
-      - '<#e6fff3>A boost can affect XP, money, or both.'
-      - '<#e6fff3>It can cover all or selected jobs.'
-      - '<#8c8c8c>The boosts screen shows effect and expiry.'
-    commands-name: '<#92bed8>Commands'
+      - ''
+      - '<#b8b8b8><#9bd48d>Right-click with a voucher in hand<#b8b8b8>. Time runs while offline.'
+      - '<#b8b8b8>The same voucher adds time. Other effects must wait.'
+    commands-name: '<#ffb277>Shortcuts'
     commands-lore:
-      - '<#e6fff3>/jobs <#8c8c8c>— open this menu'
-      - '<#e6fff3>/arcjobs boost list <#8c8c8c>— boosts in chat'
-      - '<#e6fff3>Right-click a voucher <#8c8c8c>— activate it'
+      - ''
+      - '<#92bed8>/jobs <#b8b8b8>— jobs'
+      - '<#92bed8>/arcjobs boost list <#b8b8b8>— my boosts'
 
   admin:
     title: '<#20252b>Jobs management'
@@ -535,32 +559,49 @@ booster:
 
 dialog:
   shop:
-    description: 'Choose a booster. The offer shows its currency and duration; right-click the voucher to activate it.'
+    description: '<#e8dfd2>Pick a voucher and <#f4d87a>review its price<#e8dfd2> before paying.<newline>The boost starts when you <#9bd48d>right-click the voucher<#e8dfd2>.'
+    processing: '<#e8dfd2>Checking the payment. Watch chat for the result.'
+
   shop-confirm:
     description: 'Review the effect, duration and price before buying.'
   close-tooltip: '<#969696>Return to the game. Escape follows the shared ARC menu setting.'
   main:
-    description: '<italic:false><#e6fff3>Choose a job and earn money and XP for its activities.<newline><newline><#c8a477>Sections<#e6fff3><newline>Catalog — choose a job; my jobs — your progress.<newline>Leaders — rankings; boosts — your active bonuses.'
+    description: '<#e8dfd2>Choose a job in the catalog to earn coins and XP.'
+    pick: '<#e8dfd2>Choose a job to see <#ffb277>which tasks pay<#e8dfd2>.'
+    level: '<#e8dfd2>Level <#92bed8><level> of <max>'
+
   catalog:
-    description: '<italic:false><#e6fff3>Compare jobs and choose your next profession.<newline><#969696>Each job card shows joining conditions, levels, earnings, and boosts.'
+    description: '<#e8dfd2>Open a job to see its requirements and rewards.'
+
   active:
-    description: '<italic:false><#e6fff3>Your active jobs and current progress.<newline><#969696>Open a job to see earnings, rewards, and boosts.'
+    description: '<#e8dfd2>A check mark indicates an active job.'
+
   job:
     description: '<italic:false><#e6fff3>Progress in this job by performing its in-game activities.<newline><#969696>Levels and rewards, earnings history, rankings, and boosts are below.'
   leave:
     description: '<italic:false><#e6fff3>You are about to leave this job.<newline><#969696>Review the conditions below. Leaving requires your confirmation.'
   levels:
-    description: '<italic:false><#e6fff3>Rewards and requirements for each job level.<newline><#969696>Open a level to read all its rewards and conditions.'
+    description: '<#e8dfd2>Pick a level to see the requirements and rewards.'
+
   earnings:
-    description: '<italic:false><#e6fff3>Money and XP earned in this job over time.<newline><#969696>Select a day to see its hourly breakdown.'
+    description: '<#e8dfd2>Choose a day to see hourly earnings.'
+
   earnings-hours:
-    description: '<italic:false><#e6fff3>Money and XP for the selected day, grouped by hour.<newline><#969696>Select an hour to see its totals.'
+    description: '<#e8dfd2>Select an hour to see income and XP.'
+
   leaderboard-selector:
-    description: '<italic:false><#e6fff3>Compare player progress across all jobs or in one profession.<newline><#969696>Select the overall ranking or a specific job.'
+    description: '<#e8dfd2>Compare total levels or select a specific job.'
+
   leaderboard:
-    description: '<italic:false><#e6fff3>Player rankings by job level and XP.<newline><#969696>Open a player entry for details.'
+    description: '<#e8dfd2>Rank is based on level and XP.'
+
   boosts:
-    description: '<italic:false><#e6fff3>Active money and XP boosts.<newline><#969696>Open a boost to see its multiplier, jobs, and remaining time.'
+    description: '<#e8dfd2>Time runs while offline. An identical voucher extends the boost.'
+    effect-header: '<#c4abff>Boost'
+    scope-header: '<#c4abff>Jobs and time left'
+    effect: '<#e8dfd2><effect> <#9bd48d><multiplier>'
+    scope: '<#e8dfd2><jobs> · <#f4d87a><duration> <#e8dfd2>left'
+
   help:
     description: '<italic:false><#e6fff3>How to choose a job, earn rewards, and use boosts.<newline><#969696>Select a topic for a detailed explanation.'
   admin:

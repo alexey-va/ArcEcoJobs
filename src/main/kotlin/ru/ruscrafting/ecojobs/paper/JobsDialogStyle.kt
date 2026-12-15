@@ -35,8 +35,6 @@ internal object JobsDialogStyle {
     fun state(label: Component, role: Role, unavailableMarker: Component, trailingDetail: Boolean): Component {
         val marker = when (role) {
             Role.SELECTED -> "✔ "
-            Role.AVAILABLE -> "○ "
-            Role.UNAVAILABLE -> ""
             else -> ""
         }
         val prefix = if (role == Role.UNAVAILABLE) unavailableMarker else Component.text(marker)

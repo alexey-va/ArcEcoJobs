@@ -34,6 +34,7 @@ import com.willfp.eco.core.price.ConfiguredPrice
 import com.willfp.eco.core.price.Price
 import com.willfp.eco.core.price.impl.PriceEconomy
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.TranslatableComponent
 import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Bukkit
@@ -49,14 +50,18 @@ import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.java.JavaPlugin
 import org.mockbukkit.mockbukkit.entity.PlayerMock
+import org.opentest4j.TestAbortedException
 import ru.arc.paper.testing.MockBukkitTestRuntime
 import ru.ruscrafting.ecojobs.boost.BoostService
 import ru.ruscrafting.ecojobs.boost.VoucherService
 import ru.ruscrafting.ecojobs.config.AddonSettings
 import ru.ruscrafting.ecojobs.config.BoosterRegistry
 import ru.ruscrafting.ecojobs.config.JobsLocale
+import ru.ruscrafting.ecojobs.domain.BoostInstance
 import ru.ruscrafting.ecojobs.domain.BoostType
 import ru.ruscrafting.ecojobs.integration.EcoJobsBridge
+import ru.ruscrafting.ecojobs.shop.BoosterShopService
+import ru.ruscrafting.ecojobs.shop.PurchaseResult
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
@@ -245,6 +250,37 @@ class JobsMenuMockBukkitTest : StringSpec({
         }
     }
 
+    "guild board opens a profession directly, keeps locked jobs inspectable and refreshes the selected job" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            menuHarness(paper, JobsMenuPresentation.DIALOG, shopEnabled = true) { _, screen -> screens += screen }.use { h ->
+                val names = listOf("Пчеловод", "Строитель", "Зачарователь", "Исследователь", "Фермер",
+                    "Рыбак", "Лесоруб", "Шахтёр", "Охотник", "Переплавщик", "Кузнец")
+                val jobs = names.mapIndexed { i, name -> mockJob(h, "job$i", name) }
+                every { h.ecoJobs.jobs() } returns jobs
+                h.menu.openRoot(h.player)
+                val board = screens.single()
+                board.buttons.take(11).map { plain(it.label) } shouldBe names.map { "$it ›" }
+                board.buttons.drop(11).map { it.id.value } shouldBe listOf("leaderboard", "boosts", "shop", "help")
+                board.body.joinToString { plain(it.text) }.contains("0 из 3") shouldBe true
+                board.buttons[7].onClick.handle(mockk(relaxed = true))
+                screens.last().id shouldBe "ecojobs.job"
+                verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
+                every { h.ecoJobs.active(h.player, jobs[7]) } returns true
+                every { h.ecoJobs.activeJobs(h.player) } returns listOf(jobs[7])
+                every { h.ecoJobs.has(h.player, jobs[3]) } returns false
+                screens.last().exitButton!!.onClick.handle(mockk(relaxed = true))
+                val refreshed = screens.last()
+                refreshed.id shouldBe "ecojobs.main"
+                plain(refreshed.buttons[7].label) shouldBe "✔ Шахтёр ›"
+                plain(refreshed.buttons[3].label) shouldBe "[Недоступно] Исследователь ›"
+                refreshed.buttons[3].onClick.handle(mockk(relaxed = true))
+                screens.last().buttons.none { it.id.value == "action" } shouldBe true
+                verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
+            }
+        }
+    }
+
     "native dialogs navigate, show details, invalidate stale buttons and keep inventory as an explicit fallback" {
         MockBukkitTestRuntime.open().use { paper ->
             val screens = mutableListOf<PaperDialogScreen>()
@@ -254,11 +290,11 @@ class JobsMenuMockBukkitTest : StringSpec({
                 root.id shouldBe "ecojobs.main"
                 plain(root.title) shouldBe "Работы"
                 root.title.color()?.value() shouldBe 0xffb277
-                root.buttons.map { it.id.value } shouldBe listOf("catalog", "active", "leaderboard", "boosts", "help")
+                root.buttons.map { it.id.value } shouldBe listOf("catalog", "leaderboard", "boosts", "help")
                 root.exitButton shouldNotBe null
                 root.canCloseWithEscape shouldBe true
                 (h.player.openInventory.topInventory?.type == InventoryType.CHEST) shouldBe false
-                root.body.joinToString { plain(it.text) }.contains("MenuQA") shouldBe true
+                root.body.joinToString { plain(it.text) }.contains("0 из 3") shouldBe true
                 fun click(screen: PaperDialogScreen, id: String) {
                     (screen.buttons + listOfNotNull(screen.exitButton)).single { it.id.value == id }
                         .onClick.handle(mockk<PaperDialogClickContext>(relaxed = true))
@@ -266,18 +302,15 @@ class JobsMenuMockBukkitTest : StringSpec({
                 }
                 click(root, "catalog")
                 screens.last().id shouldBe "ecojobs.catalog"
-                screens.last().body.joinToString { plain(it.text) }.contains("Нет активных") shouldBe true
+                screens.last().body.joinToString { plain(it.text) }.contains("Список профессий пока пуст") shouldBe true
                 val count = screens.size
                 click(root, "boosts")
                 screens.size shouldBe count
                 click(screens.last(), "back")
                 click(screens.last(), "help")
                 screens.last().id shouldBe "ecojobs.help"
-                click(screens.last(), "info_jobs")
-                screens.last().id shouldBe "ecojobs.help.detail"
-                screens.last().body.isNotEmpty() shouldBe true
-                click(screens.last(), "detail_back")
-                screens.last().id shouldBe "ecojobs.help"
+                screens.last().buttons.isEmpty() shouldBe true
+                screens.last().body.joinToString { plain(it.text) }.contains("/arcjobs boost list") shouldBe true
                 val old = screens.last()
                 paper.callEvent(org.bukkit.event.player.PlayerQuitEvent(h.player, Component.empty()))
                 click(old, "back")
@@ -316,8 +349,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                         .onClick.handle(mockk(relaxed = true))
                     paper.performTicks(1)
                 }
-                click("catalog")
-                click("content_0")
+                click("job_0")
                 click("scale")
                 click("next")
                 click("info_content_0")
@@ -327,9 +359,10 @@ class JobsMenuMockBukkitTest : StringSpec({
                 click("back")
                 screens.last().id shouldBe "ecojobs.job"
                 click("back")
-                screens.last().id shouldBe "ecojobs.catalog"
+                screens.last().id shouldBe "ecojobs.main"
                 verify(exactly = 0) { h.player.closeInventory() }
                 back = false
+                click("job_0")
                 click("back")
                 screens.last().exitButton?.id?.value shouldBe "close"
                 screens.last().buttons.any { it.id.value == "back" } shouldBe false
@@ -342,6 +375,161 @@ class JobsMenuMockBukkitTest : StringSpec({
                 click("close")
                 last.exitButton!!.onClick.handle(mockk(relaxed = true))
                 screens.last() shouldBe last
+            }
+        }
+    }
+
+    "the guild opens personal boosts directly, including for staff, while a named target remains administrative" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            menuHarness(paper, JobsMenuPresentation.DIALOG) { _, screen -> screens += screen }.use { h ->
+                val settings = AddonSettings.load(h.dataFolder.resolve("config.yml").toFile())
+                val locale = JobsLocale(h.dataFolder.toFile()) { settings }
+                val command = JobsCommand({ settings }, locale, h.ecoJobs, h.boosts, { h.boosters }, h.vouchers, h.menu,
+                    { CompletableFuture.completedFuture(Result.success(Unit)) })
+                h.menu.installAdminActions(command::executeAdmin)
+                fun run(vararg args: String) = command.onCommand(h.player, mockk(relaxed = true), "arcjobs", args)
+                run("boost", "list")
+                screens.single().id shouldBe "ecojobs.boosts"
+                (screens.last().exitButton!!.label as TranslatableComponent).key() shouldBe "mco.selectServer.close"
+                screens.last().buttons.isEmpty() shouldBe true
+                val empty = screens.last().body.joinToString { plain(it.text) }
+                empty.contains("Пока нет активных усилений") shouldBe true
+                empty.contains("ПКМ") shouldBe true
+                empty.contains("1×") shouldBe false
+                run("boost", "list", "Other")
+                screens.size shouldBe 1
+                verify(exactly = 0) { h.boosts.loadActive(any(), any()) }
+                h.player.addAttachment(h.plugin, "arcecojobs.admin.boost", true)
+                val active = BoostInstance(java.util.UUID.randomUUID(), BoostType.XP, 200, setOf("all"), Instant.now().plusSeconds(3600))
+                every { h.boosts.active(h.player) } returns listOf(active)
+                run("BOOST", "LIST")
+                screens.last().id shouldBe "ecojobs.boosts"
+                screens.last().buttons.isEmpty() shouldBe true
+                val details = screens.last().body.joinToString { plain(it.text) }
+                listOf("Опыт", "2×", "Все профессии", "ещё", "вне игры").all(details::contains) shouldBe true
+                run("boost", "list", "Other")
+                screens.last().id shouldBe "ecojobs.admin.list"
+                screens.last().inputs.single().initial shouldBe "Other"
+            }
+        }
+    }
+
+    "guild shop separates currencies, shows each price before commitment and cannot charge on cancel or stale clicks" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            val shop = mockk<BoosterShopService>()
+            val result = CompletableFuture<PurchaseResult>()
+            every { shop.buy(any(), any(), any()) } returns result
+            menuHarness(paper, JobsMenuPresentation.DIALOG, shopEnabled = true, shop = shop, useClientLocale = true) { _, screen ->
+                screens += screen
+            }.use { h ->
+                val settings = AddonSettings.load(h.dataFolder.resolve("config.yml").toFile()).let { it.copy(shop = it.shop.copy(enabled = true)) }
+                val locale = JobsLocale(h.dataFolder.toFile()) { settings }
+                val project = Path.of(System.getProperty("arcecojobs.projectDir"))
+                val registry = BoosterRegistry.load(project.resolve("src/main/resources/boosters.yml").toFile(), settings, setOf("miner"))
+                every { h.boosters.values() } returns registry.values()
+                every { h.boosters.get(any()) } answers { registry.get(firstArg()) }
+                val command = JobsCommand({ settings }, locale, h.ecoJobs, h.boosts, { h.boosters }, h.vouchers, h.menu,
+                    { CompletableFuture.completedFuture(Result.success(Unit)) }, shop)
+                fun click(id: String) {
+                    val screen = screens.last()
+                    (screen.buttons + listOfNotNull(screen.exitButton)).single { it.id.value == id }.onClick.handle(mockk(relaxed = true))
+                }
+                fun checkPage(glyph: String, prices: List<Int>) {
+                    val offers = screens.last().buttons.filter { it.id.value.startsWith("content_") }
+                    offers.size shouldBe prices.size
+                    offers.zip(prices).forEach { (offer, price) ->
+                        plain(offer.label).contains("$price$glyph") shouldBe true
+                        offer.label.textDescendants().single { glyph in it.content() }.color()?.value() shouldBe 0xffffff
+                        plain(offer.label).contains("×") shouldBe true
+                    }
+                }
+                command.onCommand(h.player, mockk(relaxed = true), "arcjobs", arrayOf("shop"))
+                screens.single().id shouldBe "ecojobs.shop"
+                (screens.last().exitButton!!.label as TranslatableComponent).key() shouldBe "mco.selectServer.close"
+                checkPage("💰", listOf(1500, 5000, 12000, 2000, 6500, 11000, 1000, 3500, 6500))
+                plain(screens.last().buttons.last().label) shouldBe "За жетоны ›"
+                click("next")
+                checkPage("", listOf(90, 180, 320, 130, 260, 480, 110, 220, 400))
+                repeat(3) {
+                    click("content_8")
+                    val confirmation = screens.last()
+                    confirmation.id shouldBe "ecojobs.shop-confirm"
+                    val body = confirmation.body.joinToString { plain(it.text) }
+                    listOf("Доход", "2×", "14д", "400", "премиум-жетоны", "Все профессии", "ПКМ").all(body::contains) shouldBe true
+                    plain(confirmation.buttons.single().label) shouldBe "Купить талон за 400"
+                    click("cancel")
+                    screens.last().id shouldBe "ecojobs.shop"
+                    (screens.last().exitButton!!.label as TranslatableComponent).key() shouldBe "mco.selectServer.close"
+                    plain(screens.last().title).contains("Жетоны") shouldBe true
+                    confirmation.buttons.single().onClick.handle(mockk(relaxed = true))
+                }
+                click("previous")
+                click("content_0")
+                val original = registry.get("brief-shift")!!
+                every { h.boosters.get(original.id) } returns original.copy(price = original.price!!.copy(amount = BigDecimal("1600")))
+                click("confirm")
+                screens.last().id shouldBe "ecojobs.shop"
+                verify(exactly = 0) { shop.buy(any(), any(), any()) }
+                every { h.boosters.get(original.id) } returns original
+                click("content_0")
+                val pay = screens.last().buttons.single()
+                plain(pay.label) shouldBe "Купить талон за 1500💰"
+                val buyerId = h.player.uniqueId
+                repeat(2) { pay.onClick.handle(mockk(relaxed = true)) }
+                verify(exactly = 1) { shop.buy(buyerId, original, any()) }
+                screens.last().buttons.isEmpty() shouldBe true
+                result.complete(PurchaseResult.InsufficientFunds)
+                paper.performTicks(2)
+                screens.last().id shouldBe "ecojobs.shop"
+                screens.last().body.joinToString { plain(it.text) }.contains("Недостаточно") shouldBe true
+                h.player.setLocale(Locale.ENGLISH)
+                h.menu.openRoot(h.player)
+                click("shop")
+                click("next")
+                click("content_0")
+                plain(screens.last().buttons.single().label) shouldBe "Buy voucher for 90"
+                click("cancel")
+                click("back")
+                screens.last().id shouldBe "ecojobs.main"
+                verify(exactly = 1) { shop.buy(any(), any(), any()) }
+                verify(exactly = 0) { h.vouchers.create(any(), h.player, shopPreview = true) }
+            }
+        }
+    }
+
+    "Spawn operator locales and bundled dialog fallbacks show the same offer through to confirmation" {
+        val source = System.getProperty("ruscrafting.opsRoot")?.let(Path::of)?.resolve("classic/plugins/ArcEcoJobs")
+            ?: throw TestAbortedException("RusCrafting ops checkout is not configured")
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            menuHarness(paper, JobsMenuPresentation.DIALOG, shopEnabled = true, useClientLocale = true,
+                languageFolder = source.resolve("lang")) { _, screen -> screens += screen }.use { h ->
+                val settings = AddonSettings.load(source.resolve("config.yml").toFile())
+                val registry = BoosterRegistry.load(source.resolve("boosters.yml").toFile(), settings, setOf("miner"))
+                every { h.boosters.values() } returns registry.values()
+                every { h.boosters.get(any()) } answers { registry.get(firstArg()) }
+                val job = mockJob(h)
+                every { h.ecoJobs.jobs() } returns listOf(job)
+                fun click(id: String) = screens.last().buttons.single { it.id.value == id }.onClick.handle(mockk(relaxed = true))
+                for (language in listOf("ru", "en")) {
+                    h.player.setLocale(Locale.forLanguageTag(language))
+                    h.menu.openBoosts(h.player)
+                    screens.last().id shouldBe "ecojobs.boosts"
+                    h.menu.openRoot(h.player)
+                    screens.last().buttons.any { it.id.value == "job_0" } shouldBe true
+                    click("shop")
+                    click("next")
+                    val offer = plain(screens.last().buttons.first().label)
+                    val amount = Regex("""[0-9]+""").find(offer)!!.value
+                    click("content_0")
+                    screens.last().id shouldBe "ecojobs.shop-confirm"
+                    plain(screens.last().buttons.single().label).contains(amount) shouldBe true
+                    val terms = screens.last().body.joinToString { plain(it.text) }
+                    terms.contains(amount) shouldBe true
+                    terms.contains(if (language == "ru") "премиум-жетоны" else "premium tokens") shouldBe true
+                }
             }
         }
     }
@@ -410,8 +598,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                     paper.performTicks(1)
                 }
                 h.menu.openRoot(h.player)
-                click("catalog")
-                click("content_0")
+                click("job_0")
                 screens.last().id shouldBe "ecojobs.job"
                 screens.last().buttons.first().id.value shouldBe "action"
                 click("action", twice = true)
@@ -547,6 +734,14 @@ class JobsMenuMockBukkitTest : StringSpec({
                 affordable = true
                 h.menu.open(h.player, card)
                 click("action")
+                screens.last().id shouldBe "ecojobs.join-confirm"
+                plain(screens.last().buttons.single().label).contains("20💰") shouldBe true
+                verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
+                joinFee = 25.0
+                click("confirm")
+                verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
+                plain(screens.last().buttons.single().label).contains("25💰") shouldBe true
+                click("confirm")
                 verify(exactly = 1) { h.ecoJobs.join(h.player, job) }
                 click("action")
                 screens.last().body.joinToString { plain(it.text) }.contains("уровень и опыт сохранятся") shouldBe true
@@ -619,7 +814,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                     BoostType.XP, 150, setOf("all"), Instant.now().plusSeconds(3600))
                 every { h.boosts.active(h.player) } returns listOf(boost)
                 h.menu.open(h.player, JobsView.Boosts(null, 1, JobsView.Main))
-                click("info_content_0")
+                screens.last().buttons.isEmpty() shouldBe true
                 screens.last().body.joinToString { plain(it.text) }.contains("Все профессии") shouldBe true
                 val project = Path.of(System.getProperty("arcecojobs.projectDir"))
                 val registry = BoosterRegistry.load(project.resolve("src/main/resources/boosters.yml").toFile(),
@@ -713,14 +908,11 @@ class JobsMenuMockBukkitTest : StringSpec({
                     paper.performTicks(1)
                 }
                 h.menu.openRoot(h.player)
-                click("catalog")
-                click("content_0")
+                click("job_0")
                 val before = screens.last()
                 before.buttons.single { it.id.value == "action" }.onClick.handle(mockk(relaxed = true))
                 paper.performTicks(1)
                 (screens.last() === before) shouldBe false
-                click("back")
-                screens.last().id shouldBe "ecojobs.catalog"
                 click("back")
                 screens.last().id shouldBe "ecojobs.main"
                 h.player.isOp = true
@@ -917,9 +1109,9 @@ class JobsMenuMockBukkitTest : StringSpec({
 
 })
 
-private fun mockJob(h: JobsMenuHarness): Job {
+private fun mockJob(h: JobsMenuHarness, jobId: String = "miner", displayName: String = "Шахтёр"): Job {
     val job = mockk<Job> {
-        every { id } returns "miner"
+        every { id } returns jobId
         every { maxLevel } returns 100
         every { joinPrice } returns ConfiguredPrice.FREE
         every { leavePrice } returns ConfiguredPrice.FREE
@@ -927,8 +1119,8 @@ private fun mockJob(h: JobsMenuHarness): Job {
         every { getIcon(h.player) } returns ItemStack(Material.IRON_PICKAXE)
         every { getExpForLevel(any()) } returns 100.0
     }
-    every { h.ecoJobs.job("miner") } returns job
-    every { h.ecoJobs.name(job) } returns Component.text("Шахтёр")
+    every { h.ecoJobs.job(jobId) } returns job
+    every { h.ecoJobs.name(job) } returns Component.text(displayName)
     every { h.ecoJobs.description(job) } returns Component.text("Добывает руду")
     every { h.ecoJobs.active(h.player, job) } returns false
     every { h.ecoJobs.has(h.player, job) } returns true
@@ -990,6 +1182,9 @@ private fun menuHarness(
     earnings: EarningsService? = null,
     escapeBack: () -> Boolean = { true },
     useClientLocale: Boolean = false,
+    shopEnabled: Boolean = false,
+    shop: BoosterShopService? = null,
+    languageFolder: Path? = null,
     lifecycle: ((PaperDialogScreen, (() -> Unit)?, () -> Unit, Boolean) -> Unit)? = null,
     display: ((PlayerMock, PaperDialogScreen) -> Unit)? = null,
 ): JobsMenuHarness {
@@ -1003,13 +1198,14 @@ private fun menuHarness(
     val langFolder = Files.createDirectories(dataFolder.resolve("lang"))
     listOf("ru", "en").forEach { language ->
         Files.copy(
-            project.resolve("src/main/resources/lang/$language.yml"),
+            (languageFolder ?: project.resolve("src/main/resources/lang")).resolve("$language.yml"),
             langFolder.resolve("$language.yml"),
         )
     }
     Files.copy(project.resolve("src/main/resources/config.yml"), dataFolder.resolve("config.yml"))
     val settings = AddonSettings.load(dataFolder.resolve("config.yml").toFile()).let {
-        it.copy(menuPresentation = presentation, useClientLocale = useClientLocale, earnings = it.earnings.copy(enabled = earnings != null))
+        it.copy(menuPresentation = presentation, useClientLocale = useClientLocale, earnings = it.earnings.copy(enabled = earnings != null),
+            shop = it.shop.copy(enabled = shopEnabled))
     }
     val layouts = JobsMenuLayouts(dataFolder)
     val locale = JobsLocale(dataFolder.toFile()) { settings }.also(JobsLocale::validate)
@@ -1046,6 +1242,7 @@ private fun menuHarness(
         layouts = layouts,
         escapeGoesBack = { escapeBack() },
         dialogDisplay = dialogDisplay,
+        shop = shop,
     )
     plugin.server.pluginManager.registerEvents(
         JobsListener({ settings }, locale, menu, boosts, vouchers),

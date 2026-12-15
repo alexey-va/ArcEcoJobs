@@ -15,9 +15,9 @@ interface JobsDialogDisplay : AutoCloseable {
 
 internal class NativeJobsDialogDisplay(plugin: Plugin) : JobsDialogDisplay {
     private val runtime = PaperDialogRuntime(plugin)
-    override fun show(player: Player, screen: PaperDialogScreen) = runtime.open(player, screen)
+    override fun show(player: Player, screen: PaperDialogScreen) = runtime.openInFlow(player, screen)
     override fun show(player: Player, screen: PaperDialogScreen, reopen: (() -> Unit)?, onDismiss: () -> Unit, closeOnEscape: Boolean) =
-        runtime.open(player, screen, reopen, onDismiss, closeOnEscape)
+        runtime.openInFlow(player, screen, reopen, onDismiss, closeOnEscape)
     override fun beginFlow(player: Player) = runtime.beginFlow(player)
     override fun close(player: Player) = runtime.close(player)
     override fun close() = runtime.close()

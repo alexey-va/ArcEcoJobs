@@ -447,6 +447,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 val job = mockJob(h)
                 every { h.ecoJobs.canJoin(h.player, job) } returns true
                 val card = JobsView.JobCard("miner", JobsView.Main)
+                h.beginDialog()
                 listOf("ru-RU", "en-US").forEach { language ->
                     h.player.setLocale(Locale.forLanguageTag(language))
                     h.menu.open(h.player, card)
@@ -490,7 +491,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 every { h.ecoJobs.jobs() } returns listOf(job)
                 every { h.ecoJobs.canJoin(h.player, job) } returns true
                 every { h.ecoJobs.has(h.player, job) } returns false
-                h.menu.open(h.player, JobsView.Catalog(false, 1, JobsView.Main))
+                h.openDialog(JobsView.Catalog(false, 1, JobsView.Main))
                 // A locked catalog entry still opens its information; it cannot join the job.
                 screens.last().buttons.single { it.id.value == "content_0" }.onClick.handle(mockk(relaxed = true))
                 screens.last().id shouldBe "ecojobs.job"
@@ -534,7 +535,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                     screens.last().buttons.single { it.id.value == id }.onClick.handle(mockk(relaxed = true))
                 }
                 val card = JobsView.JobCard("miner", JobsView.Main)
-                h.menu.open(h.player, card)
+                h.openDialog(card)
                 joinFee = 20.0
                 click("action")
                 verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
@@ -584,7 +585,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 }
                 every { job.joinPrice } returns price
                 every { h.ecoJobs.canJoin(h.player, job) } returns true
-                h.menu.open(h.player, JobsView.JobCard("miner", JobsView.Main))
+                h.openDialog(JobsView.JobCard("miner", JobsView.Main))
                 val body = screens.last().body.joinToString { plain(it.text) }
                 body.contains("Вступление: 3 crystals <red>") shouldBe true
                 body.contains("Недостаточно средств или предметов") shouldBe true
@@ -607,7 +608,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                     java.util.UUID.randomUUID(), "Player$index", 101 - index, 100.0,
                 ) }
                 every { h.ecoJobs.rankings(null) } returns rankings
-                h.menu.open(h.player, JobsView.Leaderboard(null, 1, JobsView.Main))
+                h.openDialog(JobsView.Leaderboard(null, 1, JobsView.Main))
                 screens.last().buttons.count { it.id.value.startsWith("info_content_") } shouldBe 8
                 click("info_content_0")
                 plain(screens.last().title).contains("Player1") shouldBe true
@@ -659,14 +660,14 @@ class JobsMenuMockBukkitTest : StringSpec({
                     (screens.last().buttons + listOfNotNull(screens.last().exitButton)).single { it.id.value == id }.onClick.handle(mockk(relaxed = true))
                     paper.performTicks(1)
                 }
-                h.menu.open(h.player, view)
+                h.openDialog(view)
                 screens.last().id shouldBe "ecojobs.earnings"
                 paper.callEvent(org.bukkit.event.player.PlayerQuitEvent(h.player, Component.empty()))
                 val closedCount = screens.size
                 requests.last().complete(report)
                 paper.performTicks(1)
                 screens.size shouldBe closedCount
-                h.menu.open(h.player, view)
+                h.openDialog(view)
                 val old = requests.last()
                 h.menu.open(h.player, view)
                 val current = requests.last()
@@ -964,7 +965,15 @@ private class JobsMenuHarness(
     val bridgeTasks: ru.arc.core.LifecycleTaskScope,
     val bridgeNative: ru.arc.core.BudgetedTaskQueue,
     val bridgeWorker: ru.arc.core.BoundedAsyncExecutor,
+    private val dialogDisplay: JobsDialogDisplay?,
 ) : AutoCloseable {
+    fun beginDialog() = checkNotNull(dialogDisplay).beginFlow(player)
+
+    fun openDialog(view: JobsView) {
+        beginDialog()
+        menu.open(player, view)
+    }
+
     override fun close() {
         menu.close()
         ecoJobs.shutdown()
@@ -1023,6 +1032,7 @@ private fun menuHarness(
         every { values() } returns emptyList()
     }
     val vouchers = mockk<VoucherService>(relaxed = true)
+    val dialogDisplay = display?.let { CapturingJobsDialogDisplay(plugin, lifecycle, it) }
     val menu = JobsMenu(
         plugin = plugin,
         settings = { settings },
@@ -1035,14 +1045,14 @@ private fun menuHarness(
         reload = { java.util.concurrent.CompletableFuture.completedFuture(Result.success(Unit)) },
         layouts = layouts,
         escapeGoesBack = { escapeBack() },
-        dialogDisplay = display?.let { CapturingJobsDialogDisplay(plugin, lifecycle, it) },
+        dialogDisplay = dialogDisplay,
     )
     plugin.server.pluginManager.registerEvents(
         JobsListener({ settings }, locale, menu, boosts, vouchers),
         plugin,
     )
     return JobsMenuHarness(plugin, player, menu, ecoJobs, layouts, boosts, boosters, vouchers, dataFolder,
-        bridgeTasks, bridgeNative, bridgeWorker)
+        bridgeTasks, bridgeNative, bridgeWorker, dialogDisplay)
 }
 
 /** Keep Core's real footer, history and single-use sessions while capturing native presentation. */
@@ -1080,10 +1090,10 @@ private class CapturingJobsDialogDisplay(
         runtime = constructor.newInstance(plugin, presenter) as PaperDialogRuntime
     }
 
-    override fun show(player: org.bukkit.entity.Player, screen: PaperDialogScreen) = runtime.open(player, screen)
+    override fun show(player: org.bukkit.entity.Player, screen: PaperDialogScreen) = runtime.openInFlow(player, screen)
     override fun show(player: org.bukkit.entity.Player, screen: PaperDialogScreen, reopen: (() -> Unit)?, onDismiss: () -> Unit, closeOnEscape: Boolean) {
         lifecycle?.invoke(screen, reopen, onDismiss, closeOnEscape)
-        runtime.open(player, screen, reopen, onDismiss, closeOnEscape)
+        runtime.openInFlow(player, screen, reopen, onDismiss, closeOnEscape)
     }
     override fun beginFlow(player: org.bukkit.entity.Player) = runtime.beginFlow(player)
     override fun close(player: org.bukkit.entity.Player) = runtime.close(player)

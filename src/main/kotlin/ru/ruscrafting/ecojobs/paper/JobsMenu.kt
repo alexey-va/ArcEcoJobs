@@ -9,6 +9,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.OfflinePlayer
+import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
@@ -122,7 +123,16 @@ class JobsMenu(
             listening = true
         }
         adminMenu = JobsAdminMenu(locale, boosters, execute, dialogs,
-            { player -> dialogs.close(player) }, { player -> openRoot(player, JobsMenuPresentation.DIALOG) }, escapeGoesBack)
+            { player -> dialogs.close(player) }, { player -> openRoot(player, JobsMenuPresentation.DIALOG) }, escapeGoesBack, ::adminStatus)
+    }
+
+    internal fun adminStatus(sender: CommandSender): Component {
+        val config = settings()
+        val enabled = shop != null && config.shop.enabled && config.redemptionStorage.enabled
+        return locale.render("admin-dialog.overview", sender, mapOf(
+            "presets" to locale.text(boosters().size),
+            "shop" to locale.render(if (enabled) "admin-dialog.shop-on" else "admin-dialog.shop-off", sender),
+        ))
     }
 
     internal fun openAdminCommand(player: Player, args: List<String>): Boolean {

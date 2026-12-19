@@ -18,6 +18,7 @@ internal class JobsAdminMenu(
     private val closeDialog: (Player) -> Unit,
     private val returnToJobs: (Player) -> Unit,
     private val escapeBack: (Player) -> Boolean,
+    private val status: (Player) -> Component,
 ) {
     private val visits = mutableMapOf<UUID, Any>()
 
@@ -76,7 +77,7 @@ internal class JobsAdminMenu(
             if (allowed(player, "diagnose")) add(button(player, "diagnose") { run(player, "diagnose", listOf("diagnose")) { open(player) } })
             if (allowed(player, "reload")) add(button(player, "reload") { confirm(player, "reload", emptyMap(), listOf("reload")) { open(player) } })
         }
-        show(player, "root", text(player, "title"), listOf(text(player, "description")), buttons, reopen = { open(player) }, back = { returnToJobs(player) })
+        show(player, "root", text(player, "title"), listOf(status(player)), buttons, reopen = { open(player) }, back = { returnToJobs(player) })
     }
 
     private fun presets(player: Player, page: Int = 0) {
@@ -224,6 +225,7 @@ internal class JobsAdminMenu(
     }}")
 
     companion object {
-        fun canOpen(sender: CommandSender) = listOf("reload", "booster", "boost", "diagnose").any { sender.hasPermission("arcecojobs.admin.$it") }
+        fun canOpen(sender: CommandSender) = sender.hasPermission("arcecojobs.admin") ||
+            listOf("reload", "booster", "boost", "diagnose").any { sender.hasPermission("arcecojobs.admin.$it") }
     }
 }

@@ -72,6 +72,10 @@ message:
   diagnose-problems: '<prefix><#e36d6d>Диагностика обнаружила проблемы: <problems>'
 
 command:
+  hint-diagnose: '<#92bed8>/arcjobs diagnose <#e6fff3>— проверить работу плагина'
+  hint-booster: '<#92bed8>/arcjobs boosters <#e6fff3>— наборы усилителей'
+  hint-boost: '<#92bed8>/arcjobs boost list [ник] <#e6fff3>— усиления игрока'
+  hint-reload: '<#92bed8>/arcjobs reload <#e6fff3>— обновить настройки'
   help:
     - '<#92bed8><b>Работы RusCrafting</b>'
     - '<#666666>• <#e6fff3>/arcjobs <#8c8c8c>— открыть меню'
@@ -611,7 +615,9 @@ dialog:
 
 admin-dialog:
   title: '<#f4bd6a>Управление работами'
-  description: '<#aaaaaa>Выдавайте талоны и усиления, проверяйте их действие и состояние аддона. Здесь показаны действия, доступные по вашим правам.'
+  overview: '<#aaaaaa>Наборов усилителей <#ffffff><presets> <#666666>· <shop>'
+  shop-on: '<#79c99e>Магазин открыт'
+  shop-off: '<#e3a36d>Магазин закрыт'
   presets-description: '<#aaaaaa>Выберите шаблон, чтобы посмотреть параметры и перейти к выдаче талона.'
   required: '<#e36d6d>Заполните поле «<field>».'
   value: '<#aaaaaa><field>: <#e6fff3><value>'

@@ -87,6 +87,7 @@ class BoostService internal constructor(
     private val cache = ConcurrentHashMap<UUID, CacheEntry>()
     private val mutationLock = Any()
     private val mutationQueues = mutableMapOf<UUID, ArrayDeque<QueuedMutation>>()
+    internal fun activeMutationQueues(): Int = synchronized(mutationLock) { mutationQueues.size }
 
     fun active(player: Player): List<BoostInstance> = active(player.uniqueId)
 

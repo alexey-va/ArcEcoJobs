@@ -72,6 +72,10 @@ message:
   diagnose-problems: '<prefix><#e36d6d>Diagnostics found problems: <problems>'
 
 command:
+  hint-diagnose: '<#92bed8>/arcjobs diagnose <#e6fff3>— check plugin health'
+  hint-booster: '<#92bed8>/arcjobs boosters <#e6fff3>— list booster presets'
+  hint-boost: '<#92bed8>/arcjobs boost list [name] <#e6fff3>— player boosts'
+  hint-reload: '<#92bed8>/arcjobs reload <#e6fff3>— reload settings'
   help:
     - '<#92bed8><b>RusCrafting Jobs</b>'
     - '<#666666>• <#e6fff3>/arcjobs <#8c8c8c>— open the menu'
@@ -611,7 +615,9 @@ dialog:
 
 admin-dialog:
   title: '<#f4bd6a>Jobs administration'
-  description: '<#aaaaaa>Issue vouchers and boosts, inspect active effects and check the addon. Only actions allowed by your permissions are shown.'
+  overview: '<#aaaaaa>Booster presets <#ffffff><presets> <#666666>· <shop>'
+  shop-on: '<#79c99e>Shop open'
+  shop-off: '<#e3a36d>Shop closed'
   presets-description: '<#aaaaaa>Select a preset to inspect its parameters and issue a voucher.'
   required: '<#e36d6d>Fill in the “<field>” field.'
   value: '<#aaaaaa><field>: <#e6fff3><value>'

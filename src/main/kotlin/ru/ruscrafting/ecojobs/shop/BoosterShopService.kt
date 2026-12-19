@@ -65,6 +65,7 @@ class BoosterShopService(
     private val voucherFactory: (UUID, UUID, BoosterPreset) -> ByteArray,
 ) {
     private val inFlight = ConcurrentHashMap<UUID, CompletableFuture<PurchaseResult>>()
+    internal fun purchasesInFlight(): Int = inFlight.size
 
     fun buy(playerId: UUID, preset: BoosterPreset, delivery: ShopDeliveryGateway): CompletableFuture<PurchaseResult> {
         val result = CompletableFuture<PurchaseResult>()

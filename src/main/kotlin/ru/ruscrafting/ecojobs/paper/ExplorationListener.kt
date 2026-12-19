@@ -40,6 +40,7 @@ class ExplorationListener(
     private val inFlight = ConcurrentHashMap.newKeySet<Attempt>()
     private val operations = ConcurrentHashMap.newKeySet<CompletableFuture<Unit>>()
     private val deliveries = ConcurrentHashMap<DiscoveryClaim, Delivery>()
+    internal fun discoveriesInFlight(): Int = inFlight.size
 
     @Volatile
     private var stopped = false

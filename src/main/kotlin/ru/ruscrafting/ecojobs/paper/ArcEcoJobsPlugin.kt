@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture
 import ru.arc.core.ScheduledTask
 import ru.arc.observability.RuntimeHealthContribution
 import ru.arc.observability.RuntimeHealthState
+import ru.arc.observability.StructuredDebugLine
 import ru.arc.onetime.OneTimeUseLedger
 import ru.arc.onetime.UnavailableOneTimeUseLedger
 import ru.arc.paper.runtime.PaperPluginRuntime
@@ -65,6 +66,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
     private var pluginRuntime: PaperPluginRuntime? = null
     private var bootstrapTask: ScheduledTask? = null
     private var initialized = false
+    private var validatedJobCount = 0
     private lateinit var storage: BoundedAsyncExecutor
     private lateinit var nativeWork: BudgetedTaskQueue
     private var reloadInFlight: CompletableFuture<Result<Unit>>? = null
@@ -190,9 +192,15 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
                 lifecycle.own(AutoCloseable { it.unregister() })
             }
             requireNotNull(getCommand("arcjobs")).apply {
-                setExecutor { sender, _, _, _ ->
-                    sender.sendMessage(locale.render("message.not-ready", sender))
+                setExecutor { sender, _, _, args ->
+                    if (args.firstOrNull().equals("debug", true)) return@setExecutor JobsCommand.debug(sender, args, locale, ::debugSnapshot)
+                    val denied = args.firstOrNull().equals("admin", true) && !JobsCommand.canAdmin(sender)
+                    sender.sendMessage(locale.render(if (denied) "message.no-permission" else "message.not-ready", sender))
                     true
+                }
+                tabCompleter = org.bukkit.command.TabCompleter { sender, _, _, args ->
+                    if (args.size == 1 && JobsCommand.localConsole(sender) && "debug".startsWith(args[0], true)) listOf("debug")
+                    else emptyList()
                 }
             }
             lifecycle.registerHealth("storage", ::storageHealth)
@@ -287,7 +295,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
     private fun finishInitialization(lifecycle: PaperPluginRuntime, registry: BoosterRegistry, store: AtomicShopPurchaseStore) {
         check(!initialized) { "ArcEcoJobs is already initialized" }
         bindEconomyIntegration()
-        val jobIds = validatedJobIds()
+        validatedJobCount = validatedJobIds().size
         runCatching(ecoJobs::prepareHuntFilters).onFailure { failure ->
             logger.log(
                 Level.WARNING,
@@ -318,6 +326,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
         lifecycle.own(jobsMenu)
         val command = JobsCommand(
             { settings }, locale, ecoJobs, boosts, { boosterRegistry }, vouchers, jobsMenu, ::reloadPlugin, shop, rewardGuard::summary,
+            ::debugSnapshot,
         )
         jobsMenu.installAdminActions(command::executeAdmin)
         requireNotNull(getCommand("arcjobs")).apply {
@@ -349,12 +358,19 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
         initialized = true
         ecoJobs.prepareLeaderboards()
         lifecycle.ready(
-            "jobs" to ecoJobs.jobs().size,
-            "boosters" to boosterRegistry.values().size,
+            "jobs" to validatedJobCount,
+            "boosters" to boosterRegistry.size,
         )
         requireNotNull(pluginRuntime).reportHealthEvery(HEALTH_REPORT_TICKS)
-        logger.info("ArcEcoJobs enabled with ${ecoJobs.jobs().size} jobs and ${boosterRegistry.values().size} booster presets")
+        logger.info("ArcEcoJobs enabled with $validatedJobCount jobs and ${boosterRegistry.size} booster presets")
     }
+
+    private fun debugSnapshot() = jobsDebugLine(
+        pluginMeta.version, settings, validatedJobCount.takeIf { initialized }, if (initialized) boosterRegistry.size else null,
+        expansion != null, reloadInFlight?.isDone == false, voucherLedger, discoveryLedger, earnings,
+        boosts.activeMutationQueues(), if (initialized) shop.purchasesInFlight() else null,
+        explorationListener?.discoveriesInFlight(), rewardGuard.summary(),
+    )
 
     private fun markRuntimeDown() {
         runCatching {
@@ -428,6 +444,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
                 locale.install(replacement.locale)
                 settings = replacement.settings
                 boosterRegistry = replacement.boosters
+                validatedJobCount = jobIds.size
                 jobsMenu.replaceMenus(replacement.layouts)
                 ecoJobs.invalidateLeaderboards()
                 ecoJobs.prepareLeaderboards()
@@ -481,3 +498,18 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
         const val EXPLORATION_SHUTDOWN_TIMEOUT_SECONDS = 5L
     }
 }
+
+internal fun jobsDebugLine(
+    version: String, config: AddonSettings, jobs: Int?, presets: Int?, placeholders: Boolean, reloading: Boolean,
+    vouchers: OneTimeUseLedger, discoveries: DiscoveryLedger, earnings: EarningsService?,
+    boostQueues: Int, purchasesInFlight: Int?, discoveriesInFlight: Int?, guard: String,
+): String = StructuredDebugLine("ARCECOJOBS_DEBUG").line(
+    "version" to version, "ready" to (jobs != null), "phase" to if (jobs == null) "waiting_for_ecojobs" else "ready",
+    "jobs_validated" to jobs, "booster_presets" to presets, "reloading" to reloading, "placeholder_api" to placeholders,
+    "boost_queues" to boostQueues, "shop_enabled" to (config.shop.enabled && config.redemptionStorage.enabled),
+    "purchases_in_flight" to purchasesInFlight, "vouchers_enabled" to config.redemptionStorage.enabled,
+    "voucher_ledger" to vouchers.available, "voucher_claims" to if (vouchers.available) vouchers.activeClaims else null,
+    "exploration_enabled" to config.exploration.enabled, "discovery_ledger" to discoveries.available,
+    "discoveries_in_flight" to discoveriesInFlight, "earnings_enabled" to config.earnings.enabled,
+    "earnings_ready" to (earnings != null), "earnings_pending_buckets" to earnings?.pendingBucketCount(), "guard" to guard,
+)

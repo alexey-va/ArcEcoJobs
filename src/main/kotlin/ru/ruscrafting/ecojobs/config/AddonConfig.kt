@@ -423,6 +423,7 @@ data class BoosterPreset(
 data class BoosterPrice(val currency: ShopCurrency, val amount: BigDecimal)
 
 class BoosterRegistry private constructor(private val presets: Map<String, BoosterPreset>) {
+    internal val size: Int get() = presets.size
     fun values(): List<BoosterPreset> = presets.values.sortedBy(BoosterPreset::id)
     fun get(id: String): BoosterPreset? = presets[id.lowercase()]
 

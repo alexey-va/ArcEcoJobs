@@ -240,6 +240,12 @@ python3 -B scripts/render-dialog-preview --ops-root /path/to/ruscrafting-ops
 `/arcjobs admin`, the Management button in the jobs dialog, and administrative
 player subcommands open native Paper dialogs. `/arcjobs help` also opens this
 panel for administrators; console command output remains textual.
+The panel and `/arcjobs admin` in the local console show the loaded preset count
+and shop state. Console hints respect individual action permissions.
+Only the local console can run `/arcjobs debug` (also `/ajobs debug`).
+It reports startup, ledger, purchase, discovery, earnings and protection
+state from memory. A dash means no reading is available. The separate
+`diagnose` operation keeps its existing permission and integration checks.
 The panel shows only permitted actions: preset inspection, held-voucher
 inspection, voucher issuance (including optional overrides), active player
 boosts, direct grants/revocation, diagnostics, and addon reload.

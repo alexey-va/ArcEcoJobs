@@ -6,6 +6,8 @@ import org.bukkit.OfflinePlayer
 import org.bukkit.command.Command
 import org.bukkit.command.CommandExecutor
 import org.bukkit.command.CommandSender
+import org.bukkit.command.ConsoleCommandSender
+import org.bukkit.command.RemoteConsoleCommandSender
 import org.bukkit.command.TabCompleter
 import org.bukkit.entity.Player
 import ru.ruscrafting.ecojobs.boost.BoostService
@@ -37,8 +39,23 @@ class JobsCommand(
     private val reload: () -> java.util.concurrent.CompletableFuture<Result<Unit>>,
     private val shop: BoosterShopService? = null,
     private val guardSummary: () -> String = { "unavailable" },
+    private val debugSnapshot: () -> String? = { null },
 ) : CommandExecutor, TabCompleter {
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
+        if (args.firstOrNull().equals("debug", true)) return debug(sender, args, locale, debugSnapshot)
+        if (args.firstOrNull().equals("admin", true)) {
+            when {
+                !canAdmin(sender) -> sender.sendMessage(locale.render("message.no-permission", sender))
+                args.size != 1 -> sender.sendMessage(locale.render("message.unknown-subcommand", sender))
+                sender is Player && menu.openAdminCommand(sender, args.toList()) -> return true
+                else -> {
+                    sender.sendMessage(menu.adminStatus(sender))
+                    ADMIN_HINTS.filter { sender.hasPermission("arcecojobs.admin.$it") }.take(3)
+                        .forEach { sender.sendMessage(locale.render("command.hint-$it", sender)) }
+                }
+            }
+            return true
+        }
         // The guild's personal list is also the normal entry point for staff.
         // An explicit player argument still goes through the administrative route.
         if (sender is Player && args.size == 2 && args[0].equals("boost", true) && args[1].equals("list", true) &&
@@ -365,6 +382,7 @@ class JobsCommand(
     }
 
     override fun onTabComplete(sender: CommandSender, command: Command, alias: String, args: Array<out String>): List<String> {
+        if (args.firstOrNull().equals("debug", true)) return if (args.size == 1 && localConsole(sender)) listOf("debug") else emptyList()
         val canManageBoosters = sender.hasPermission("arcecojobs.admin.booster")
         val canManageBoosts = sender.hasPermission("arcecojobs.admin.boost")
         val options = when (args.size) {
@@ -375,7 +393,8 @@ class JobsCommand(
                     addAll(listOf("dialog", "inventory"))
                     if (shop != null && settings().shop.enabled) add("shop")
                 }
-                if (sender is Player && JobsAdminMenu.canOpen(sender)) add("admin")
+                if (canAdmin(sender)) add("admin")
+                if (localConsole(sender)) add("debug")
                 if (sender.hasPermission("arcecojobs.admin.reload")) add("reload")
                 if (canManageBoosters) addAll(listOf("boosters", "booster"))
                 if (sender.hasPermission("arcecojobs.admin.diagnose")) add("diagnose")
@@ -454,7 +473,22 @@ class JobsCommand(
     private fun revokeSuggestions(playerName: String): List<String> = listOf("all") +
         (Bukkit.getPlayerExact(playerName)?.let(boosts::active).orEmpty().map { it.instanceId.toString().take(8) })
 
-    private companion object {
-        val OVERRIDE_FLAGS = listOf("--duration", "--multiplier", "--type", "--jobs")
+    internal companion object {
+        private val OVERRIDE_FLAGS = listOf("--duration", "--multiplier", "--type", "--jobs")
+        private val ADMIN_HINTS = listOf("diagnose", "booster", "boost", "reload")
+
+        fun localConsole(sender: CommandSender) = sender is ConsoleCommandSender && sender !is RemoteConsoleCommandSender
+
+        fun canAdmin(sender: CommandSender) = localConsole(sender) ||
+            (sender is Player && sender.isOnline && JobsAdminMenu.canOpen(sender))
+
+        fun debug(sender: CommandSender, args: Array<out String>, locale: JobsLocale, snapshot: () -> String?): Boolean {
+            sender.sendMessage(when {
+                !localConsole(sender) -> locale.render("message.no-permission", sender)
+                args.size != 1 -> Component.text("/arcjobs debug")
+                else -> snapshot()?.let(Component::text) ?: locale.render("message.not-ready", sender)
+            })
+            return true
+        }
     }
 }

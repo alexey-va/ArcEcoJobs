@@ -499,6 +499,20 @@ class JobsMenuMockBukkitTest : StringSpec({
         }
     }
 
+    "admin status uses the active preset count and localized shop state in both languages" {
+        val languageFolder = System.getProperty("ruscrafting.opsRoot")?.let(Path::of)?.resolve("classic/plugins/ArcEcoJobs/lang")
+        MockBukkitTestRuntime.open().use { paper ->
+            menuHarness(paper, useClientLocale = true, languageFolder = languageFolder).use { h ->
+                every { h.boosters.size } returns 18
+                h.player.setLocale(Locale.forLanguageTag("ru"))
+                plain(h.menu.adminStatus(h.player)) shouldBe "Наборов усилителей 18 · Магазин закрыт"
+                h.player.setLocale(Locale.forLanguageTag("en"))
+                plain(h.menu.adminStatus(h.player)) shouldBe "Booster presets 18 · Shop closed"
+                verify(exactly = 0) { h.boosters.values() }
+            }
+        }
+    }
+
     "Spawn operator locales and bundled dialog fallbacks show the same offer through to confirmation" {
         val source = System.getProperty("ruscrafting.opsRoot")?.let(Path::of)?.resolve("classic/plugins/ArcEcoJobs")
             ?: throw TestAbortedException("RusCrafting ops checkout is not configured")
@@ -947,6 +961,11 @@ class JobsMenuMockBukkitTest : StringSpec({
                 h.menu.openRoot(h.player, JobsMenuPresentation.DIALOG)
                 click("admin")
                 screens.last().id shouldBe "ecojobs.admin.root"
+                command.onCommand(h.player, mockk(), "ajobs", arrayOf("AdMin")) shouldBe true
+                screens.last().id shouldBe "ecojobs.admin.root"
+                val overview = screens.last().body.joinToString { plain(it.text) }
+                overview.contains("Наборов усилителей 0") shouldBe true
+                overview.contains("Магазин закрыт") shouldBe true
                 command.onCommand(h.player, mockk(), "arcjobs", arrayOf("help")) shouldBe true
                 screens.last().buttons.map { it.id.value }.containsAll(listOf("presets", "give", "hand", "list", "grant", "revoke", "diagnose", "reload")) shouldBe true
                 screens.last().exitButton shouldNotBe null
@@ -1226,6 +1245,7 @@ private fun menuHarness(
     }
     val boosters = mockk<BoosterRegistry> {
         every { values() } returns emptyList()
+        every { size } returns 0
     }
     val vouchers = mockk<VoucherService>(relaxed = true)
     val dialogDisplay = display?.let { CapturingJobsDialogDisplay(plugin, lifecycle, it) }

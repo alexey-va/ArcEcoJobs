@@ -9,6 +9,7 @@ import com.willfp.ecojobs.jobs.Job
 import org.bukkit.GameMode
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
+import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerMoveEvent
 import ru.arc.paper.testing.MockBukkitTestRuntime
 import ru.ruscrafting.ecojobs.exploration.DiscoveryClaim
@@ -29,15 +30,6 @@ class ExplorationListenerTest : StringSpec({
         shouldThrow<IllegalStateException> { ExplorationListener.experienceFactor(6) }
     }
 
-    "movement discovery observes only completed non-cancelled movement" {
-        val handler = ExplorationListener::class.java
-            .getDeclaredMethod("onMove", PlayerMoveEvent::class.java)
-            .getAnnotation(EventHandler::class.java)
-
-        handler.priority shouldBe EventPriority.MONITOR
-        handler.ignoreCancelled shouldBe true
-    }
-
     "creative spectator and ordinary flight preserve the old Jobs exclusions" {
         ExplorationListener.canExplore(GameMode.SURVIVAL, isFlying = false) shouldBe true
         ExplorationListener.canExplore(GameMode.ADVENTURE, isFlying = false) shouldBe true
@@ -46,7 +38,7 @@ class ExplorationListenerTest : StringSpec({
         ExplorationListener.canExplore(GameMode.SPECTATOR, isFlying = false) shouldBe false
     }
 
-    "shutdown waits for an in-flight claim and abandons it before storage closes" {
+    "cancelled movement never claims a chunk and shutdown abandons the accepted movement claim" {
         MockBukkitTestRuntime.open().use { paper ->
             requireSupportedMockBukkit {
                 val plugin = paper.createSimplePlugin("ArcEcoJobsExplorationShutdownTest")
@@ -66,8 +58,17 @@ class ExplorationListenerTest : StringSpec({
                 )
                 val from = player.location.clone().apply { x = 0.0 }
                 val to = from.clone().apply { x = 16.0 }
+                val protection = TestMovementProtection()
+                plugin.server.pluginManager.registerEvents(listener, plugin)
+                plugin.server.pluginManager.registerEvents(protection, plugin)
 
-                listener.onMove(PlayerMoveEvent(player, from, to))
+                paper.callEvent(PlayerMoveEvent(player, from, to)).isCancelled shouldBe true
+                ledger.requested shouldBe emptyList()
+
+                protection.deny = false
+                paper.callEvent(PlayerMoveEvent(player, from, to)).isCancelled shouldBe false
+                ledger.requested shouldBe listOf(DiscoveryKey(to.world.uid, 1, 0) to player.uniqueId)
+
                 val shutdown = listener.shutdown()
                 shutdown.isDone shouldBe false
 
@@ -77,6 +78,7 @@ class ExplorationListenerTest : StringSpec({
                     1,
                 )
                 ledger.claim.complete(DiscoveryClaimResult.Acquired(claim))
+                shutdown.isDone shouldBe true
                 shutdown.join()
 
                 ledger.finishes shouldBe listOf(claim to DiscoveryDeliveryStatus.ABANDONED)
@@ -85,12 +87,25 @@ class ExplorationListenerTest : StringSpec({
     }
 })
 
+private class TestMovementProtection : Listener {
+    var deny = true
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun onMove(event: PlayerMoveEvent) {
+        if (deny) event.isCancelled = true
+    }
+}
+
 private class ControlledDiscoveryLedger : DiscoveryLedger {
     override val available: Boolean = true
     val claim = CompletableFuture<DiscoveryClaimResult>()
+    val requested = mutableListOf<Pair<DiscoveryKey, UUID>>()
     val finishes = mutableListOf<Pair<DiscoveryClaim, DiscoveryDeliveryStatus>>()
 
-    override fun claim(key: DiscoveryKey, playerId: UUID): CompletableFuture<DiscoveryClaimResult> = claim
+    override fun claim(key: DiscoveryKey, playerId: UUID): CompletableFuture<DiscoveryClaimResult> {
+        requested += key to playerId
+        return claim
+    }
 
     override fun finish(
         claim: DiscoveryClaim,

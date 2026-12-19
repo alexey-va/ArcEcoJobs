@@ -128,10 +128,10 @@ val ecoJobsRuntimeJar = providers.gradleProperty("e2eEcoJobsJar")
     .orElse(layout.projectDirectory.file("e2e-ecojobs/bin/EcoJobs v2026.33.jar").asFile.absolutePath)
 val arcRuntimeJar = providers.gradleProperty("e2eArcJar")
     .map { file(it) }
-    .orElse(layout.buildDirectory.file("e2e-dependencies/ARC-1.4.572.jar").map { it.asFile })
+    .orElse(layout.buildDirectory.file("paper-e2e/ARC.jar").map { it.asFile })
 val arcCoreRuntimeJar = providers.gradleProperty("e2eArcCoreJar")
     .map { file(it) }
-    .orElse(layout.buildDirectory.file("e2e-dependencies/ArcCore-0.1.28.jar").map { it.asFile })
+    .orElse(layout.buildDirectory.file("paper-e2e/ArcCore.jar").map { it.asFile })
 val redisEconomyRuntimeJar = providers.gradleProperty("e2eRedisEconomyJar")
     .map { file(it) }
     .orElse(layout.buildDirectory.file("e2e-dependencies/rediseconomy-4.5.12.jar").map { it.asFile })
@@ -157,7 +157,7 @@ val prepareEcoJobsRuntime by tasks.registering(Jar::class) {
     from(prepareLibreforgeRuntime)
 }
 plugwright {
-    minecraftVersion.set("26.1.2")
+    minecraftVersion.set("26.3")
     runDir.set(layout.buildDirectory.dir("plugwright"))
     testsDir.set(layout.projectDirectory.dir("src/test/e2e"))
     downloadNode.set(true)
@@ -165,13 +165,16 @@ plugwright {
     acceptEula.set(true)
     jvmArgs.set(listOf("-Xms512M", "-Xmx2G", "-XX:ActiveProcessorCount=2"))
     downloadPlugins {
-        url("https://github.com/retrooper/packetevents/releases/download/v2.12.1/packetevents-spigot-2.12.1.jar")
         url("https://cdn.modrinth.com/data/E4spwmyA/versions/ihIOXEWh/eco-2026.33-modrinth.jar")
         url("https://cdn.modrinth.com/data/Vebnzrzj/versions/b0mk8uS6/LuckPerms-Bukkit-5.5.71.jar")
         url("https://github.com/PlaceholderAPI/PlaceholderAPI/releases/download/2.12.3/PlaceholderAPI-2.12.3.jar")
         url("https://github.com/MilkBowl/Vault/releases/download/1.7.3/Vault.jar")
     }
     writeFiles {
+        file("plugins/ViaVersion.jar", rootProject.file("build/paper-e2e/ViaVersion.jar"))
+        file("plugins/ViaBackwards.jar", rootProject.file("build/paper-e2e/ViaBackwards.jar"))
+        file("plugins/PacketEvents.jar", rootProject.file("build/paper-e2e/PacketEvents.jar"))
+        file("plugins/Citizens.jar", rootProject.file("build/e2e-dependencies/Citizens-2.0.45-b4287.jar"))
         file("server.properties", projectDir.resolve("src/test/e2e/fixtures/server.properties"))
         file("plugins/ArcEcoJobs/config.yml", projectDir.resolve("src/main/resources/config.yml").readText()
             .replaceFirst("default: ru", "default: en")
@@ -203,4 +206,8 @@ plugwright {
         file("plugins/ArcEcoJobsE2ESupport/config.yml", "require-arc: true\n")
     }
 }
-tasks.named("plugwrightTest") { dependsOn(prepareEcoJobsRuntime, e2eSupportJar) }
+tasks.named<me.drownek.plugwright.PlugwrightTestTask>("plugwrightTest") {
+    dependsOn(prepareEcoJobsRuntime, e2eSupportJar)
+    serverJarPath.set(rootProject.file("build/paper-e2e/paper.jar").absolutePath)
+    minecraftVersion.set("26.1") // ViaBackwards translates the pinned Mineflayer protocol.
+}

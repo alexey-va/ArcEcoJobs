@@ -129,7 +129,7 @@ class JobsListenerMockBukkitTest : StringSpec({
         }
     }
 
-    "voucher activation denies vanilla use and serializes repeated clicks until completion" {
+    "pre-cancelled voucher clicks wait for durable redemption and report the stacked duration" {
         MockBukkitTestRuntime.open().use { paper ->
             requireSupportedMockBukkit {
                 val plugin = paper.createSimplePlugin("ArcEcoJobsVoucherListenerTest")
@@ -140,21 +140,26 @@ class JobsListenerMockBukkitTest : StringSpec({
                     voucherId = UUID.randomUUID(),
                     type = BoostType.XP,
                     multiplierBasisPoints = 150,
-                    durationSeconds = 3_600,
+                    durationSeconds = 1_800,
                     jobs = setOf("miner"),
                     issuedAtEpochSecond = Instant.now().epochSecond,
                 )
                 val signingKey = ByteArray(32) { it.toByte() }
                 val item = signedVoucher(plugin, payload, signingKey)
+                val retryPayload = payload.copy(voucherId = UUID.randomUUID())
+                val retryItem = signedVoucher(plugin, retryPayload, signingKey)
                 player.inventory.setItemInMainHand(item)
                 val callbacks = mutableListOf<(GrantOutcome) -> Unit>()
                 val boosts = mockk<BoostService> {
                     every { redeemDetailed(payload, player, any()) } answers {
                         callbacks += thirdArg<(GrantOutcome) -> Unit>()
                     }
+                    every { redeemDetailed(retryPayload, player, any()) } answers {
+                        callbacks += thirdArg<(GrantOutcome) -> Unit>()
+                    }
                 }
                 val locale = mockk<JobsLocale> {
-                    every { duration(any(), player) } returns "1ч"
+                    every { duration(any(), player) } answers { "${firstArg<Duration>().toMinutes()}m" }
                     every { text(any()) } answers { Component.text(firstArg<Any?>()?.toString().orEmpty()) }
                     every { type(any(), player) } returns Component.text("опыт")
                     every { render(any(), player, any()) } returns Component.empty()
@@ -182,6 +187,7 @@ class JobsListenerMockBukkitTest : StringSpec({
                 plugin.server.pluginManager.registerEvents(listener, plugin)
 
                 val first = voucherClick(player, item)
+                first.isCancelled shouldBe true
                 paper.callEvent(first)
                 first.useInteractedBlock() shouldBe Event.Result.DENY
                 first.useItemInHand() shouldBe Event.Result.DENY
@@ -229,65 +235,85 @@ class JobsListenerMockBukkitTest : StringSpec({
 
                 callbacks.single().invoke(GrantOutcome(GrantResult.GRANTED, Duration.ofHours(1)))
                 player.inventory.contents.none { vouchers.inspect(it) is VoucherInspection.Valid } shouldBe true
+                verify(exactly = 1) {
+                    locale.render("message.booster-redeemed", player, match { it["duration"] == Component.text("60m") })
+                }
 
-                player.inventory.setItemInMainHand(item.clone())
-                paper.callEvent(voucherClick(player, item))
+                player.inventory.setItemInOffHand(retryItem)
+                paper.callEvent(voucherClick(player, retryItem, EquipmentSlot.OFF_HAND))
                 callbacks.size shouldBe 2
                 callbacks.last().invoke(GrantOutcome(GrantResult.FAILED))
+                val retained = player.inventory.itemInOffHand
+                retained.amount shouldBe 1
+                vouchers.inspect(retained) shouldBe VoucherInspection.Valid(retryPayload)
 
-                paper.callEvent(voucherClick(player, item))
+                paper.callEvent(voucherClick(player, retryItem, EquipmentSlot.OFF_HAND))
                 callbacks.size shouldBe 3
-                verify(exactly = 3) { boosts.redeemDetailed(payload, player, any()) }
+                verify(exactly = 2) { boosts.redeemDetailed(retryPayload, player, any()) }
+                callbacks.last().invoke(GrantOutcome(GrantResult.GRANTED, Duration.ofMinutes(30)))
+                player.inventory.itemInOffHand.type.isAir shouldBe true
             }
         }
     }
 
-    "legacy consume and projectile routes cancel item loss without redeeming an invalid voucher" {
-        MockBukkitTestRuntime.open().use { paper ->
-            requireSupportedMockBukkit {
-                val plugin = paper.createSimplePlugin("ArcEcoJobsLegacyVoucherListenerTest")
-                val player = paper.addPlayer("LegacyVoucherQA")
-                player.addAttachment(plugin, "arcecojobs.booster.use", true)
-                val item = ItemStack(Material.EXPERIENCE_BOTTLE)
-                val boosts = mockk<BoostService>(relaxed = true)
-                val vouchers = mockk<VoucherService> {
-                    every { inspect(any()) } returns VoucherInspection.Invalid("bad-signature")
-                }
-                val locale = mockk<JobsLocale> {
-                    every { render(any(), player, any()) } returns Component.empty()
-                }
-                plugin.server.pluginManager.registerEvents(
-                    JobsListener(
-                        settings = { mockk<AddonSettings>() },
-                        locale = locale,
-                        menu = mockk<JobsMenu>(),
-                        boosts = boosts,
-                        vouchers = vouchers,
-                    ),
-                    plugin,
-                )
-                val consume = PlayerItemConsumeEvent(player, item, EquipmentSlot.HAND)
-                val launch = PlayerLaunchProjectileEvent(player, item, mockk<Projectile>())
+    for (preCancelled in listOf(false, true)) {
+        "legacy consume and projectile routes prevent loss of invalid vouchers (already cancelled=$preCancelled)" {
+            MockBukkitTestRuntime.open().use { paper ->
+                requireSupportedMockBukkit {
+                    val plugin = paper.createSimplePlugin("ArcEcoJobsLegacyVoucherListenerTest")
+                    val player = paper.addPlayer("LegacyVoucherQA")
+                    player.addAttachment(plugin, "arcecojobs.booster.use", true)
+                    val item = ItemStack(Material.EXPERIENCE_BOTTLE)
+                    val boosts = mockk<BoostService>(relaxed = true)
+                    val vouchers = mockk<VoucherService> {
+                        every { inspect(any()) } returns VoucherInspection.Invalid("bad-signature")
+                    }
+                    val locale = mockk<JobsLocale> {
+                        every { render(any(), player, any()) } returns Component.empty()
+                    }
+                    plugin.server.pluginManager.registerEvents(
+                        JobsListener(
+                            settings = { mockk<AddonSettings>() },
+                            locale = locale,
+                            menu = mockk<JobsMenu>(),
+                            boosts = boosts,
+                            vouchers = vouchers,
+                        ),
+                        plugin,
+                    )
+                    val consume = PlayerItemConsumeEvent(player, item, EquipmentSlot.HAND).apply {
+                        isCancelled = preCancelled
+                    }
+                    val launch = PlayerLaunchProjectileEvent(player, item, mockk<Projectile>()).apply {
+                        isCancelled = preCancelled
+                    }
 
-                paper.callEvent(consume)
-                paper.callEvent(launch)
+                    paper.callEvent(consume)
+                    consume.isCancelled shouldBe true
+                    verify(exactly = 1) { locale.render("message.booster-invalid", player, any()) }
 
-                consume.isCancelled shouldBe true
-                launch.isCancelled shouldBe true
-                launch.shouldConsume() shouldBe false
-                verify(exactly = 0) { boosts.redeemDetailed(any(), any(), any()) }
+                    paper.callEvent(launch)
+                    launch.isCancelled shouldBe true
+                    launch.shouldConsume() shouldBe false
+                    verify(exactly = 2) { locale.render("message.booster-invalid", player, any()) }
+                    verify(exactly = 0) { boosts.redeemDetailed(any(), any(), any()) }
+                }
             }
         }
     }
 })
 
-private fun voucherClick(player: org.bukkit.entity.Player, item: ItemStack) = PlayerInteractEvent(
+private fun voucherClick(
+    player: org.bukkit.entity.Player,
+    item: ItemStack,
+    hand: EquipmentSlot = EquipmentSlot.HAND,
+) = PlayerInteractEvent(
     player,
     Action.RIGHT_CLICK_AIR,
     item,
     null,
     BlockFace.SELF,
-    EquipmentSlot.HAND,
+    hand,
 )
 
 private fun signedVoucher(plugin: JavaPlugin, payload: VoucherPayload, signingKey: ByteArray): ItemStack =

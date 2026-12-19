@@ -39,12 +39,10 @@ dispatch discovery events or issue these rewards.
 
 Dependencies are actual plugins: eco/EcoJobs/libreforge 2026.33, LuckPerms
 5.5.71, PlaceholderAPI 2.12.3, Vault 1.7.3 and RedisEconomy 4.5.12. The fixture
-economy starts with zero balances. Production code and economic configuration
-are unchanged. The E2E harness intentionally runs Paper 26.1.2, while
-production targets Paper/Purpur 1.21.11. Paper 26.1.2 is used because eco's
-runtime did not load on the Paper 1.21.11 build supplied by Plugwright 2.0.4;
-this does not change the production target. The runner and Node 22.14.0
-are pinned, and CI rejects npm lockfile changes.
+economy starts with zero balances. The shared Paper E2E action verifies and
+stages Paper 26.3, the ARC providers and the protocol bridge in `build/paper-e2e/`.
+Plugwright 2.0.4 and Node 22.14.0 drive a 26.1 client via ViaBackwards, and CI
+rejects npm lockfile changes.
 
 ## Upstream runtime packaging
 
@@ -61,8 +59,8 @@ it does not replace providers or merge the two plugins' class trees.
 
 For a local run, prepare empty disposable Redis on localhost:6385 and MySQL on
 localhost:33306 (database/user `arcecojobs_e2e`, password `arcecojobs-e2e`)
-and place the ARC, ArcCore, and RedisEconomy JARs verified against the workflow's
-SHA-256 pins under `build/e2e-dependencies/`. Build the same upstream source:
+and stage the verified inputs and Node preload as in the workflow. Build the
+same upstream source:
 
 ```bash
 git clone https://github.com/Auxilor/EcoJobs.git e2e-ecojobs
@@ -88,8 +86,9 @@ as GitHub artifacts even when tests fail.
 
 ## Paired ARC work-time check
 
-CI downloads the published ARC 1.4.572, ArcCore 0.1.28, and RedisEconomy 4.5.12
-runtime JARs and verifies their SHA-256 hashes before staging them. The generated
+CI verifies the published ARC, ArcCore, RedisEconomy 4.5.12 and Citizens
+2.0.45-b4287 runtime JARs. Citizens provides the NPC events used by the full ARC
+profile. The generated
 support config requires ARC telemetry for the paired scenario. CI retains the
 tested plugin JARs and their checksums. Local paths can be supplied with
 `-Pe2eArcJar=/absolute/path/to/ARC.jar`,

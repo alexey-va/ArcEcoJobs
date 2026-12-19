@@ -25,6 +25,7 @@ concurrency:
 
 jobs:
   e2e:
+    name: Paper 26.3 E2E (Plugwright)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -54,6 +55,7 @@ jobs:
           distribution: temurin
           java-version: "25"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - uses: alexey-va/arc-core/.github/actions/paper-e2e@2613a0d44e2c3da0edb728d68b7e5e3794a5cf1f
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Auxilor/EcoJobs
@@ -62,23 +64,24 @@ jobs:
       - name: Build the official EcoJobs runtime distribution
         working-directory: e2e-ecojobs
         run: ./gradlew --no-daemon libreforgeJar
-      - name: Download pinned Paper providers
+      - name: Prepare pinned RedisEconomy and Citizens providers
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build/e2e-dependencies
           fetch_provider() {
-            local name="$1" version="$2" checksum="$3"
-            local jar="${name##*/}-$version.jar"
+            local jar="$1" url="$2" checksum="$3"
             curl --fail --location --silent --show-error --retry 4 \
               --connect-timeout 15 --max-time 300 --retry-max-time 420 \
-              "https://repo.rus-crafting.ru/grocermc/ru/ruscrafting/$name/$version/$jar" \
-              --output "build/e2e-dependencies/$jar"
+              "$url" --output "build/e2e-dependencies/$jar"
             printf '%s  %s\n' "$checksum" "build/e2e-dependencies/$jar" | sha256sum --check
           }
-          fetch_provider ARC 1.4.572 ce0d1961f3ce96c07cd883c76a7e6fd34f85f60bf50d700e5851227cce5270f8
-          fetch_provider ArcCore 0.1.28 fb136467b825648025322f9252cd203874ac7864dc769112932380015a57466a
-          fetch_provider thirdparty/rediseconomy 4.5.12 7ccd1c5fbc43ab1a3345f4c9705b71aa39fbbbd457647c1808629bc86884e51f
+          fetch_provider rediseconomy-4.5.12.jar \
+            https://repo.rus-crafting.ru/grocermc/ru/ruscrafting/thirdparty/rediseconomy/4.5.12/rediseconomy-4.5.12.jar \
+            7ccd1c5fbc43ab1a3345f4c9705b71aa39fbbbd457647c1808629bc86884e51f
+          fetch_provider Citizens-2.0.45-b4287.jar \
+            https://ci.citizensnpcs.co/job/Citizens2/4287/artifact/dist/target/Citizens-2.0.45-b4287.jar \
+            35cbb4c4e987c149f7db4b38ef56452cf3887081d0475f275ac217e79555c3ce
           sha256sum "e2e-ecojobs/bin/EcoJobs v2026.33.jar"
       - name: Run ArcEcoJobs on real Paper
         shell: bash
@@ -90,7 +93,7 @@ jobs:
             >> build/chat-glyph-catalog-heartbeat.log 2>&1 &
           glyph_heartbeat_pid=$!
           trap 'kill "$glyph_heartbeat_pid" 2>/dev/null || true; wait "$glyph_heartbeat_pid" 2>/dev/null || true' EXIT
-          ./gradlew --no-daemon plugwrightTest 2>&1 | tee build/plugwright-e2e.log
+          bash "$PAPER_E2E_RUN" build/plugwright plugwrightTest
           kill -0 "$glyph_heartbeat_pid" || {
             echo "Disposable ARC glyph catalog heartbeat stopped during the E2E run" >&2
             exit 1
@@ -101,7 +104,8 @@ jobs:
             echo "Expected exactly one packaged ArcEcoJobs JAR" >&2
             exit 1
           fi
-          sha256sum "${plugin_jars[0]}" build/e2e-dependencies/{ARC-1.4.572,ArcCore-0.1.28,rediseconomy-4.5.12}.jar \
+          sha256sum "${plugin_jars[0]}" build/paper-e2e/{ARC,ArcCore}.jar \
+            build/e2e-dependencies/{rediseconomy-4.5.12,Citizens-2.0.45-b4287}.jar \
             > build/tested-plugin-sha256.txt
       - name: Verify durable exploration claims
         env:
@@ -127,9 +131,10 @@ jobs:
           if-no-files-found: error
           path: |
             build/libs/ArcEcoJobs-*.jar
-            build/e2e-dependencies/ARC-1.4.572.jar
-            build/e2e-dependencies/ArcCore-0.1.28.jar
+            build/paper-e2e/ARC.jar
+            build/paper-e2e/ArcCore.jar
             build/e2e-dependencies/rediseconomy-4.5.12.jar
+            build/e2e-dependencies/Citizens-2.0.45-b4287.jar
             build/tested-plugin-sha256.txt
       - name: Upload Paper logs
         if: always()

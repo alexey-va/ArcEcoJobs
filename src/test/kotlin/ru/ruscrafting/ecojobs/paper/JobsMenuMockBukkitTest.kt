@@ -391,7 +391,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 fun run(vararg args: String) = command.onCommand(h.player, mockk(relaxed = true), "arcjobs", args)
                 run("boost", "list")
                 screens.single().id shouldBe "ecojobs.boosts"
-                (screens.last().exitButton!!.label as TranslatableComponent).key() shouldBe "mco.selectServer.close"
+                (screens.last().exitButton!!.label as TranslatableComponent).key() shouldBe "mco.notification.dismiss"
                 screens.last().buttons.isEmpty() shouldBe true
                 val empty = screens.last().body.joinToString { plain(it.text) }
                 empty.contains("Пока нет активных усилений") shouldBe true
@@ -447,7 +447,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 }
                 command.onCommand(h.player, mockk(relaxed = true), "arcjobs", arrayOf("shop"))
                 screens.single().id shouldBe "ecojobs.shop"
-                (screens.last().exitButton!!.label as TranslatableComponent).key() shouldBe "mco.selectServer.close"
+                (screens.last().exitButton!!.label as TranslatableComponent).key() shouldBe "mco.notification.dismiss"
                 checkPage("💰", listOf(1500, 5000, 12000, 2000, 6500, 11000, 1000, 3500, 6500))
                 plain(screens.last().buttons.last().label) shouldBe "За жетоны ›"
                 click("next")
@@ -461,7 +461,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                     plain(confirmation.buttons.single().label) shouldBe "Купить талон за 400"
                     click("cancel")
                     screens.last().id shouldBe "ecojobs.shop"
-                    (screens.last().exitButton!!.label as TranslatableComponent).key() shouldBe "mco.selectServer.close"
+                    (screens.last().exitButton!!.label as TranslatableComponent).key() shouldBe "mco.notification.dismiss"
                     plain(screens.last().title).contains("Жетоны") shouldBe true
                     confirmation.buttons.single().onClick.handle(mockk(relaxed = true))
                 }

@@ -37,7 +37,8 @@ async function placeBlock(player, x, y, z) {
   const target = player.bot.entity.position.clone().set(x, y, z);
   await moveNearBlock(player, target);
   const reference = player.bot.blockAt(target.offset(0, -1, 0));
-  assert.equal(reference?.name, 'grass_block', `missing grass support below ${target}`);
+  // Random ticks can turn the grass under the first stone into dirt before the next placement.
+  assert.equal(reference?.boundingBox, 'block', `missing solid support below ${target}`);
   assert.equal(player.bot.blockAt(target)?.name, 'air', `placement target ${target} must start empty`);
   await player.bot.equip(player.bot.inventory.items().find(item => item.name === 'stone'), 'hand');
   await player.bot.placeBlock(reference, target.clone().set(0, 1, 0));

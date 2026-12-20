@@ -48,7 +48,8 @@ rejects npm lockfile changes.
 
 CI verifies the checksum of the Modrinth eco 2026.50 distribution with the
 Paper 26.3 proxy. The [pinned EcoJobs source](https://github.com/Auxilor/EcoJobs/tree/b1045dd7b0c4e125832d72f49347508506de3238)
-builds the runtime with `libreforgeJar`. The output is
+builds the runtime with `libreforgeJar -x :clean` on a fresh checkout. The root
+`clean` can delete the relocated libreforge before packaging. The output is
 `bin/EcoJobs v2026.50.jar` and includes its relocated loader and nested
 `libreforge-2026.50-shadow.jar`. CI checks the nested entry before staging it.
 Public Maven provides the API JAR for compilation.
@@ -62,7 +63,7 @@ same upstream source:
 git clone https://github.com/Auxilor/EcoJobs.git e2e-ecojobs
 git -C e2e-ecojobs checkout --detach b1045dd7b0c4e125832d72f49347508506de3238
 cd e2e-ecojobs
-./gradlew --no-daemon libreforgeJar
+./gradlew --no-daemon libreforgeJar -x :clean
 cd ..
 (
   set -e

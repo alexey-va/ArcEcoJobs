@@ -63,7 +63,8 @@ jobs:
           path: e2e-ecojobs
       - name: Build the official EcoJobs runtime distribution
         working-directory: e2e-ecojobs
-        run: ./gradlew --no-daemon libreforgeJar
+        # Upstream's root clean can delete the relocated libreforge before packaging.
+        run: ./gradlew --no-daemon libreforgeJar -x :clean
       - name: Prepare pinned eco, RedisEconomy and Citizens providers
         shell: bash
         run: |

@@ -15,7 +15,17 @@ class BoosterShopServiceTest : StringSpec({
     val storage = java.util.concurrent.Executor { it.run() }
     afterSpec { nativeWork.close(); tasks.close() }
     fun preset() = BoosterPreset("workday", true, BoostType.ALL, 150, Duration.ofHours(1), setOf("all"), BoosterItemDefinition(org.bukkit.Material.PAPER, null, null, "x", "x", false, false, emptySet(), emptyMap()), BoosterPrice(ShopCurrency.MONEY, BigDecimal("250")))
-    open class Pay(var outcome: PaymentOutcome = PaymentOutcome.ACCEPTED, var balance: Boolean = true) : ShopPaymentGateway { var charges = 0; override fun has(playerId: UUID, amount: BigDecimal): Boolean = balance; open override fun charge(playerId: UUID, amount: BigDecimal): PaymentOutcome = outcome.also { if (it == PaymentOutcome.ACCEPTED) charges++ } }
+    open class Pay(var outcome: PaymentOutcome = PaymentOutcome.ACCEPTED, var balance: Boolean = true) : ShopPaymentGateway {
+        var charges = 0
+        var chargeAttempts = 0
+
+        override fun has(playerId: UUID, amount: BigDecimal): Boolean = balance
+        open override fun charge(playerId: UUID, amount: BigDecimal): PaymentOutcome {
+            chargeAttempts++
+            if (outcome == PaymentOutcome.ACCEPTED) charges++
+            return outcome
+        }
+    }
     class TokenPay(outcome: PaymentOutcome = PaymentOutcome.ACCEPTED, balance: Boolean = true) : Pay(outcome, balance) {
         override fun forCurrency(currency: ShopCurrency): ShopPaymentGateway? = takeIf { currency == ShopCurrency.TOKENS }
     }
@@ -98,7 +108,20 @@ class BoosterShopServiceTest : StringSpec({
         service(Files.createTempDirectory("shop"), money).buy(p, tokenPreset, Deliver()).join() shouldBe PurchaseResult.Unavailable
         money.charges shouldBe 0
     }
-    "unknown provider remains pending and does not retry" { val p = UUID.randomUUID(); val pay = Pay(PaymentOutcome.UNKNOWN); val root = Files.createTempDirectory("shop"); val s = service(root, pay); s.buy(p, preset(), Deliver()).join() shouldBe PurchaseResult.PaymentPending; s.buy(p, preset(), Deliver()).join() shouldBe PurchaseResult.PaymentPending; pay.charges shouldBe 0 }
+    "an unconfirmed token withdrawal remains pending without replaying the charge" {
+        val player = UUID.randomUUID()
+        val pay = TokenPay(PaymentOutcome.UNKNOWN)
+        val root = Files.createTempDirectory("shop")
+        val offer = preset().copy(price = BoosterPrice(ShopCurrency.TOKENS, BigDecimal("90")))
+        val delivery = Deliver()
+        val shop = service(root, pay)
+
+        shop.buy(player, offer, delivery).join() shouldBe PurchaseResult.PaymentPending
+        shop.buy(player, offer, delivery).join() shouldBe PurchaseResult.PaymentPending
+        service(root, pay).buy(player, offer, delivery).join() shouldBe PurchaseResult.PaymentPending
+        pay.chargeAttempts shouldBe 1
+        delivery.bytes shouldBe emptyList()
+    }
     "delivery failure after charge remains recoverable without a second charge" { val p = UUID.randomUUID(); val pay = Pay(); val d = Deliver(result = DeliveryOutcome.FAILED); val root = Files.createTempDirectory("shop"); service(root, pay).buy(p, preset(), d).join() shouldBe PurchaseResult.DeliveryFailed; pay.charges shouldBe 1; d.result = DeliveryOutcome.DELIVERED; service(root, pay).buy(p, preset(), d).join() shouldBe PurchaseResult.PaymentPending; d.bytes.size shouldBe 1; pay.charges shouldBe 1 }
     "full inventory rejects before reserving payment" { val p = UUID.randomUUID(); val pay = Pay(); val d = Deliver(room = false); service(Files.createTempDirectory("shop"), pay).buy(p, preset(), d).join() shouldBe PurchaseResult.InventoryFull; pay.charges shouldBe 0 }
     for (currency in ShopCurrency.entries) {

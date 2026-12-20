@@ -20,6 +20,7 @@ import org.bukkit.command.RemoteConsoleCommandSender
 import org.bukkit.entity.Player
 import ru.arc.onetime.OneTimeUseLedger
 import ru.arc.onetime.UnavailableOneTimeUseLedger
+import ru.arc.paper.testing.MockBukkitTestRuntime
 import ru.ruscrafting.ecojobs.boost.BoostService
 import ru.ruscrafting.ecojobs.boost.VoucherService
 import ru.ruscrafting.ecojobs.config.AddonSettings
@@ -46,78 +47,80 @@ class JobsCommandTest : StringSpec({
     val command = mockk<Command>()
 
     "debug is console-only before menu routing and distinguishes startup from loaded storage" {
-        val root = Path.of(System.getProperty("arcecojobs.projectDir")).resolve("src/main/resources")
-        val config = AddonSettings.load(root.resolve("config.yml").toFile()).let {
-            it.copy(useClientLocale = false, redemptionStorage = it.redemptionStorage.copy(enabled = true, password = "test-private"))
-        }
-        val texts = JobsLocale(root.toFile()) { config }
-        val menu = mockk<JobsMenu>()
-        val ledger = mockk<OneTimeUseLedger> {
-            every { available } returns true
-            every { activeClaims } returns 3
-        }
-        var ready = false
-        var snapshots = 0
-        val jobs = JobsCommand(
-            settings = { config }, locale = texts, ecoJobs = mockk(), boosts = mockk(), boosters = { error("Unexpected catalog lookup") },
-            vouchers = mockk(), menu = menu, reload = { error("Unexpected reload") },
-            debugSnapshot = {
-                snapshots++
-                jobsDebugLine(
-                    "1.2.3", config, if (ready) 12 else null, if (ready) 6 else null, true, false,
-                    if (ready) ledger else UnavailableOneTimeUseLedger, UnavailableDiscoveryLedger, null,
-                    2, null, null, "builder_context_denials=4",
-                )
-            },
-        )
-        val player = mockk<Player>(relaxed = true)
-        val op = mockk<Player>(relaxed = true)
-        for (sender in listOf(player, op, mockk<RemoteConsoleCommandSender>(), mockk<BlockCommandSender>())) {
-            every { sender.hasPermission(any<String>()) } returns (sender !== player)
-            if (sender is Player) every { sender.isOnline } returns true
-            val messages = jobMessages(sender)
-            jobs.onCommand(sender, command, "ajobs", arrayOf("DeBuG"))
-            jobs.onCommand(sender, command, "arcjobs", arrayOf("debug", "extra"))
-            jobs.onCommand(sender, command, "ajobs", arrayOf("admin", "debug"))
-            if (sender !== op) jobs.onCommand(sender, command, "arcjobs", arrayOf("admin"))
-            messages.plain() shouldContain "Недостаточно прав"
+        MockBukkitTestRuntime.open().use {
+            val root = Path.of(System.getProperty("arcecojobs.projectDir")).resolve("src/main/resources")
+            val config = AddonSettings.load(root.resolve("config.yml").toFile()).let {
+                it.copy(useClientLocale = false, redemptionStorage = it.redemptionStorage.copy(enabled = true, password = "test-private"))
+            }
+            val texts = JobsLocale(root.toFile()) { config }
+            val menu = mockk<JobsMenu>()
+            val ledger = mockk<OneTimeUseLedger> {
+                every { available } returns true
+                every { activeClaims } returns 3
+            }
+            var ready = false
+            var snapshots = 0
+            val jobs = JobsCommand(
+                settings = { config }, locale = texts, ecoJobs = mockk(), boosts = mockk(), boosters = { error("Unexpected catalog lookup") },
+                vouchers = mockk(), menu = menu, reload = { error("Unexpected reload") },
+                debugSnapshot = {
+                    snapshots++
+                    jobsDebugLine(
+                        "1.2.3", config, if (ready) 12 else null, if (ready) 6 else null, true, false,
+                        if (ready) ledger else UnavailableOneTimeUseLedger, UnavailableDiscoveryLedger, null,
+                        2, null, null, "builder_context_denials=4",
+                    )
+                },
+            )
+            val player = mockk<Player>(relaxed = true)
+            val op = mockk<Player>(relaxed = true)
+            for (sender in listOf(player, op, mockk<RemoteConsoleCommandSender>(), mockk<BlockCommandSender>())) {
+                every { sender.hasPermission(any<String>()) } returns (sender !== player)
+                if (sender is Player) every { sender.isOnline } returns true
+                val messages = jobMessages(sender)
+                jobs.onCommand(sender, command, "ajobs", arrayOf("DeBuG"))
+                jobs.onCommand(sender, command, "arcjobs", arrayOf("debug", "extra"))
+                jobs.onCommand(sender, command, "ajobs", arrayOf("admin", "debug"))
+                if (sender !== op) jobs.onCommand(sender, command, "arcjobs", arrayOf("admin"))
+                messages.plain() shouldContain "Недостаточно прав"
+                messages.plain().lowercase() shouldNotContain "debug"
+                jobs.onTabComplete(sender, command, "arcjobs", arrayOf("deb")) shouldBe emptyList()
+                jobs.onTabComplete(sender, command, "ajobs", arrayOf("debug", "")) shouldBe emptyList()
+                jobs.onTabComplete(sender, command, "ajobs", arrayOf("admin", "")) shouldBe emptyList()
+                jobs.onTabComplete(sender, command, "ajobs", arrayOf("ad")) shouldBe if (sender === op) listOf("admin") else emptyList()
+            }
+            verify { menu wasNot Called }
+            snapshots shouldBe 0
+            val console = mockk<ConsoleCommandSender>()
+            every { console.hasPermission(any<String>()) } returns false
+            every { console.hasPermission("arcecojobs.admin.booster") } returns true
+            val messages = jobMessages(console)
+            jobs.onTabComplete(console, command, "arcjobs", arrayOf("de")) shouldBe listOf("debug")
+            jobs.onTabComplete(console, command, "ajobs", arrayOf("debug", "")) shouldBe emptyList()
+            jobs.onCommand(console, command, "arcjobs", arrayOf("debug"))
+            messages.plain() shouldContain "ARCECOJOBS_DEBUG version=1.2.3 ready=false phase=waiting_for_ecojobs"
+            messages.plain() shouldContain "voucher_claims=-"
+            ready = true
+            messages.clear()
+            repeat(2) { jobs.onCommand(console, command, "ajobs", arrayOf("DEBUG")) }
+            messages.plain() shouldContain "ready=true"
+            messages.plain() shouldContain "jobs_validated=12"
+            messages.plain() shouldContain "voucher_claims=3"
+            messages.plain() shouldContain "boost_queues=2"
+            messages.plain() shouldContain "earnings_pending_buckets=-"
+            messages.plain() shouldContain "builder_context_denials=4"
+            messages.plain() shouldNotContain "test-private"
+            jobs.onCommand(console, command, "arcjobs", arrayOf("debug", "reload"))
+            snapshots shouldBe 3
+            verify { menu wasNot Called }
+            every { menu.adminStatus(console) } returns Component.text("Магазин открыт")
+            messages.clear()
+            jobs.onCommand(console, command, "ajobs", arrayOf("ADMIN"))
+            messages.plain() shouldContain "Магазин открыт"
+            messages.plain() shouldContain "/arcjobs boosters"
+            messages.plain() shouldNotContain "/arcjobs reload"
             messages.plain().lowercase() shouldNotContain "debug"
-            jobs.onTabComplete(sender, command, "arcjobs", arrayOf("deb")) shouldBe emptyList()
-            jobs.onTabComplete(sender, command, "ajobs", arrayOf("debug", "")) shouldBe emptyList()
-            jobs.onTabComplete(sender, command, "ajobs", arrayOf("admin", "")) shouldBe emptyList()
-            jobs.onTabComplete(sender, command, "ajobs", arrayOf("ad")) shouldBe if (sender === op) listOf("admin") else emptyList()
         }
-        verify { menu wasNot Called }
-        snapshots shouldBe 0
-        val console = mockk<ConsoleCommandSender>()
-        every { console.hasPermission(any<String>()) } returns false
-        every { console.hasPermission("arcecojobs.admin.booster") } returns true
-        val messages = jobMessages(console)
-        jobs.onTabComplete(console, command, "arcjobs", arrayOf("de")) shouldBe listOf("debug")
-        jobs.onTabComplete(console, command, "ajobs", arrayOf("debug", "")) shouldBe emptyList()
-        jobs.onCommand(console, command, "arcjobs", arrayOf("debug"))
-        messages.plain() shouldContain "ARCECOJOBS_DEBUG version=1.2.3 ready=false phase=waiting_for_ecojobs"
-        messages.plain() shouldContain "voucher_claims=-"
-        ready = true
-        messages.clear()
-        repeat(2) { jobs.onCommand(console, command, "ajobs", arrayOf("DEBUG")) }
-        messages.plain() shouldContain "ready=true"
-        messages.plain() shouldContain "jobs_validated=12"
-        messages.plain() shouldContain "voucher_claims=3"
-        messages.plain() shouldContain "boost_queues=2"
-        messages.plain() shouldContain "earnings_pending_buckets=-"
-        messages.plain() shouldContain "builder_context_denials=4"
-        messages.plain() shouldNotContain "test-private"
-        jobs.onCommand(console, command, "arcjobs", arrayOf("debug", "reload"))
-        snapshots shouldBe 3
-        verify { menu wasNot Called }
-        every { menu.adminStatus(console) } returns Component.text("Магазин открыт")
-        messages.clear()
-        jobs.onCommand(console, command, "ajobs", arrayOf("ADMIN"))
-        messages.plain() shouldContain "Магазин открыт"
-        messages.plain() shouldContain "/arcjobs boosters"
-        messages.plain() shouldNotContain "/arcjobs reload"
-        messages.plain().lowercase() shouldNotContain "debug"
     }
 
     "ordinary players are offered only the read-only boost command" {

@@ -18,9 +18,10 @@ Dialogs follow ARC's Escape preference (`arc-menu-escape`). Navigation preserves
 the selected presentation. A fresh root command uses the configured default.
 Missing locale entries fall back to bundled translations without rewriting overrides.
 
-ArcEcoJobs is the RusCrafting interface addon for EcoJobs 2026.33. EcoJobs
-continues to own profession progression; ArcEcoJobs adds the player and admin
+EcoJobs owns profession progression. ArcEcoJobs adds the player and admin
 menus, global rankings, and LuckPerms-backed XP/money boosts.
+[Gradle](build.gradle.kts) compiles against the EcoJobs 2026.33 API. The
+[Paper 26.3 reward tests](.github/workflows/e2e.yml) use EcoJobs 2026.50.
 
 Fast developer package build:
 
@@ -29,11 +30,12 @@ Fast developer package build:
 ```
 
 For a focused change, run the relevant unit test explicitly, for example
-`./gradlew test --tests '*JobsCommandTest' shadowJar`. Full verification
-is opt-in with `./gradlew clean check shadowJar`; it includes the disposable
-MySQL `integrationTest` owned by CI. The production artifact is
-`build/libs/ArcEcoJobs-0.1.29.jar`. The test suite uses public `arc-core 2.7.69`
-dependencies by default. Pass
+`./gradlew test --tests 'ru.ruscrafting.ecojobs.paper.JobsCommandTest' shadowJar`.
+Full verification is opt-in with `./gradlew clean check shadowJar`.
+For the production JAR, use `build/libs/ArcEcoJobs-<version>.jar` with the
+exact project version in [build.gradle.kts](build.gradle.kts).
+The same file pins the public arc-core
+dependencies for production and tests. Pass
 `-ParcCoreDir=/absolute/path/to/arc-core` only when intentionally testing an
 unpublished local core checkout. GitHub CI additionally runs `integrationTest`
 against a disposable MySQL 8.0.46 service to prove concurrent redemption,
@@ -257,7 +259,7 @@ player menus prevents late operation results from reopening the old screen.
 All operations reuse the same permission checks and validators as console
 commands. Grid buttons use the same width, including Close when Escape means Back.
 
-Native dialogs share ArcCore 2.7.69 history with the server main menu. Direct
+Native dialogs share ArcCore navigation history with the server main menu. Direct
 commands start a new flow; Back restores fresh menu data, while forms retain
 their draft. Only an explicit `arc-menu-escape=close` overrides history.
 Loading and result pages share a visit and dismissed requests cannot reopen it.

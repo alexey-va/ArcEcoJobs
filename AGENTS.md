@@ -2,8 +2,10 @@
 
 Standalone Kotlin/Paper addon for EcoJobs on RusCrafting.
 
-- Target Purpur/Paper 1.21.11, EcoJobs/eco/libreforge 2026.33, LuckPerms 5.5,
-  PlaceholderAPI 2.12.3, Java 25, and Kotlin 2.3.0.
+- Compile against the Paper 1.21.11 API, EcoJobs/eco/libreforge 2026.33,
+  LuckPerms 5.5 and PlaceholderAPI 2.12.3. Use Java 25 and Kotlin 2.3.0.
+  [CI](.github/workflows/ci.yml) and the [reward tests](.github/workflows/e2e.yml)
+  use the Paper 26.3 profile.
 - Use the pinned public `arc-core` release by default; opt into a local
   composite only with `-ParcCoreDir=/absolute/path/to/arc-core`. Paper tests use
   `ru.ruscrafting.arc:arc-core-paper-testing` at the pinned release and

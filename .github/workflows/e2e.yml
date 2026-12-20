@@ -55,16 +55,16 @@ jobs:
           distribution: temurin
           java-version: "25"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      - uses: alexey-va/arc-core/.github/actions/paper-e2e@2613a0d44e2c3da0edb728d68b7e5e3794a5cf1f
+      - uses: alexey-va/arc-core/.github/actions/paper-e2e@9d700cfdd048af6d7301821454bd730b73ce4f90
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Auxilor/EcoJobs
-          ref: 110b9597ec93d78685b8e63ee136d75d63f8c97e
+          ref: b1045dd7b0c4e125832d72f49347508506de3238 # 2026.50
           path: e2e-ecojobs
       - name: Build the official EcoJobs runtime distribution
         working-directory: e2e-ecojobs
         run: ./gradlew --no-daemon libreforgeJar
-      - name: Prepare pinned RedisEconomy and Citizens providers
+      - name: Prepare pinned eco, RedisEconomy and Citizens providers
         shell: bash
         run: |
           set -euo pipefail
@@ -76,13 +76,16 @@ jobs:
               "$url" --output "build/e2e-dependencies/$jar"
             printf '%s  %s\n' "$checksum" "build/e2e-dependencies/$jar" | sha256sum --check
           }
+          fetch_provider eco-2026.50-modrinth.jar \
+            https://cdn.modrinth.com/data/E4spwmyA/versions/osAhcVW7/eco-2026.50-modrinth.jar \
+            eba0b94c784b4ed9bfe35df7fb83b51942b794fb75594b68597456642d225a7c
           fetch_provider rediseconomy-4.5.12.jar \
             https://repo.rus-crafting.ru/grocermc/ru/ruscrafting/thirdparty/rediseconomy/4.5.12/rediseconomy-4.5.12.jar \
             7ccd1c5fbc43ab1a3345f4c9705b71aa39fbbbd457647c1808629bc86884e51f
           fetch_provider Citizens-2.0.45-b4287.jar \
             https://ci.citizensnpcs.co/job/Citizens2/4287/artifact/dist/target/Citizens-2.0.45-b4287.jar \
             35cbb4c4e987c149f7db4b38ef56452cf3887081d0475f275ac217e79555c3ce
-          sha256sum "e2e-ecojobs/bin/EcoJobs v2026.33.jar"
+          unzip -tq "e2e-ecojobs/bin/EcoJobs v2026.50.jar" libreforge-2026.50-shadow.jar
       - name: Run ArcEcoJobs on real Paper
         shell: bash
         run: |
@@ -105,7 +108,8 @@ jobs:
             exit 1
           fi
           sha256sum "${plugin_jars[0]}" build/paper-e2e/{ARC,ArcCore}.jar \
-            build/e2e-dependencies/{rediseconomy-4.5.12,Citizens-2.0.45-b4287}.jar \
+            build/e2e-dependencies/{eco-2026.50-modrinth,rediseconomy-4.5.12,Citizens-2.0.45-b4287}.jar \
+            "e2e-ecojobs/bin/EcoJobs v2026.50.jar" \
             > build/tested-plugin-sha256.txt
       - name: Verify durable exploration claims
         env:

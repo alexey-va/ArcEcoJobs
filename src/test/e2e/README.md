@@ -37,25 +37,21 @@ table and requires exactly five APPLIED target-chunk records. The support
 plugin only joins/reset-prepares a job and reads its public state; it does not
 dispatch discovery events or issue these rewards.
 
-Dependencies are actual plugins: eco/EcoJobs/libreforge 2026.33, LuckPerms
+Dependencies are actual plugins: eco/EcoJobs/libreforge 2026.50, LuckPerms
 5.5.71, PlaceholderAPI 2.12.3, Vault 1.7.3 and RedisEconomy 4.5.12. The fixture
 economy starts with zero balances. The shared Paper E2E action verifies and
-stages Paper 26.3, the ARC providers and the protocol bridge in `build/paper-e2e/`.
-Plugwright 2.0.4 and Node 22.14.0 drive a 26.1 client via ViaBackwards, and CI
+stages Paper 26.3 and the ARC providers in `build/paper-e2e/`.
+Plugwright 2.0.4 and Node 22.14.0 drive a native 26.3 client (protocol 777), and CI
 rejects npm lockfile changes.
 
 ## Upstream runtime packaging
 
-The [official EcoJobs source](https://github.com/Auxilor/EcoJobs/tree/110b9597ec93d78685b8e63ee136d75d63f8c97e)
-publishes an API-only JAR to public Maven. The `libreforgeJar` task produces
-`bin/EcoJobs v2026.33.jar`; the ordinary `build/libs/*-all.jar` is not that
-distribution. This tag's distribution also omits the nested
-`libreforge-2026.33-shadow.jar` resource required by its loader.
-The public libreforge payload also uses unrelocated Kotlin signatures.
-`prepareLibreforgeRuntime` applies the same two Kotlin relocations defined by
-upstream's Gradle plugin 2.0.0; `prepareEcoJobsRuntime` embeds that payload under
-the required name. It preserves EcoJobs runtime classes and plugin identity;
-it does not replace providers or merge the two plugins' class trees.
+CI verifies the checksum of the Modrinth eco 2026.50 distribution with the
+Paper 26.3 proxy. The [pinned EcoJobs source](https://github.com/Auxilor/EcoJobs/tree/b1045dd7b0c4e125832d72f49347508506de3238)
+builds the runtime with `libreforgeJar`. The output is
+`bin/EcoJobs v2026.50.jar` and includes its relocated loader and nested
+`libreforge-2026.50-shadow.jar`. CI checks the nested entry before staging it.
+Public Maven provides the API JAR for compilation.
 
 For a local run, prepare empty disposable Redis on localhost:6385 and MySQL on
 localhost:33306 (database/user `arcecojobs_e2e`, password `arcecojobs-e2e`)
@@ -64,7 +60,7 @@ same upstream source:
 
 ```bash
 git clone https://github.com/Auxilor/EcoJobs.git e2e-ecojobs
-git -C e2e-ecojobs checkout --detach 110b9597ec93d78685b8e63ee136d75d63f8c97e
+git -C e2e-ecojobs checkout --detach b1045dd7b0c4e125832d72f49347508506de3238
 cd e2e-ecojobs
 ./gradlew --no-daemon libreforgeJar
 cd ..

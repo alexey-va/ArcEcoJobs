@@ -125,7 +125,7 @@ val e2eSupportJar by tasks.registering(Jar::class) {
 }
 
 val ecoJobsRuntimeJar = providers.gradleProperty("e2eEcoJobsJar")
-    .orElse(layout.projectDirectory.file("e2e-ecojobs/bin/EcoJobs v2026.33.jar").asFile.absolutePath)
+    .orElse(layout.projectDirectory.file("e2e-ecojobs/bin/EcoJobs v2026.50.jar").asFile.absolutePath)
 val arcRuntimeJar = providers.gradleProperty("e2eArcJar")
     .map { file(it) }
     .orElse(layout.buildDirectory.file("paper-e2e/ARC.jar").map { it.asFile })
@@ -139,23 +139,6 @@ val e2eJobIds = listOf(
     "beekeeper", "builder", "enchanter", "explorer", "farmer", "fisherman",
     "lumberjack", "miner", "slayer", "smelter", "toolsmith"
 )
-val plugwrightLibreforge by configurations.creating
-dependencies {
-    add(plugwrightLibreforge.name, "com.willfp:libreforge:2026.33:shadow") { isTransitive = false }
-}
-// Match the upstream loader's nested payload name and eco Kotlin namespace.
-val prepareLibreforgeRuntime by tasks.registering(com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar::class) {
-    archiveFileName.set("libreforge-2026.33-shadow.jar")
-    configurations = emptyList()
-    from({ zipTree(plugwrightLibreforge.singleFile) })
-    relocate("kotlin", "com.willfp.eco.libs.kotlin")
-    relocate("org.jetbrains.kotlin", "com.willfp.eco.libs.kotlin.jetbrains")
-}
-val prepareEcoJobsRuntime by tasks.registering(Jar::class) {
-    archiveFileName.set("EcoJobs-2026.33-e2e.jar")
-    from({ zipTree(file(ecoJobsRuntimeJar.get())) }) { exclude("libreforge-2026.33-shadow.jar") }
-    from(prepareLibreforgeRuntime)
-}
 plugwright {
     minecraftVersion.set("26.3")
     runDir.set(layout.buildDirectory.dir("plugwright"))
@@ -165,14 +148,11 @@ plugwright {
     acceptEula.set(true)
     jvmArgs.set(listOf("-Xms512M", "-Xmx2G", "-XX:ActiveProcessorCount=2"))
     downloadPlugins {
-        url("https://cdn.modrinth.com/data/E4spwmyA/versions/ihIOXEWh/eco-2026.33-modrinth.jar")
         url("https://cdn.modrinth.com/data/Vebnzrzj/versions/b0mk8uS6/LuckPerms-Bukkit-5.5.71.jar")
         url("https://github.com/PlaceholderAPI/PlaceholderAPI/releases/download/2.12.3/PlaceholderAPI-2.12.3.jar")
         url("https://github.com/MilkBowl/Vault/releases/download/1.7.3/Vault.jar")
     }
     writeFiles {
-        file("plugins/ViaVersion.jar", rootProject.file("build/paper-e2e/ViaVersion.jar"))
-        file("plugins/ViaBackwards.jar", rootProject.file("build/paper-e2e/ViaBackwards.jar"))
         file("plugins/PacketEvents.jar", rootProject.file("build/paper-e2e/PacketEvents.jar"))
         file("plugins/Citizens.jar", rootProject.file("build/e2e-dependencies/Citizens-2.0.45-b4287.jar"))
         file("server.properties", projectDir.resolve("src/test/e2e/fixtures/server.properties"))
@@ -190,7 +170,8 @@ plugwright {
             .replaceFirst("username: minecraft", "username: arcecojobs_e2e")
             .replaceFirst("password: ''", "password: arcecojobs-e2e")
             .replaceFirst("ssl-mode: REQUIRED", "ssl-mode: DISABLED"))
-        file("plugins/EcoJobs-2026.33.jar", prepareEcoJobsRuntime.get().archiveFile.get().asFile)
+        file("plugins/eco-2026.50.jar", layout.buildDirectory.file("e2e-dependencies/eco-2026.50-modrinth.jar").get().asFile)
+        file("plugins/EcoJobs-2026.50.jar", file(ecoJobsRuntimeJar.get()))
         e2eJobIds.forEach { jobId ->
             file("plugins/EcoJobs/jobs/$jobId.yml", projectDir.resolve("src/test/e2e/fixtures/ecojobs/jobs/$jobId.yml"))
         }
@@ -207,7 +188,6 @@ plugwright {
     }
 }
 tasks.named<me.drownek.plugwright.PlugwrightTestTask>("plugwrightTest") {
-    dependsOn(prepareEcoJobsRuntime, e2eSupportJar)
+    dependsOn(e2eSupportJar)
     serverJarPath.set(rootProject.file("build/paper-e2e/paper.jar").absolutePath)
-    minecraftVersion.set("26.1") // ViaBackwards translates the pinned Mineflayer protocol.
 }

@@ -2,7 +2,7 @@
 
 GitHub runs this suite separately from JVM and MySQL integration tests. It starts
 empty Redis 7.4 on localhost:6385 and MySQL 8.4 on localhost:33306, builds the pinned upstream EcoJobs
-source, then runs `./gradlew plugwrightTest` with Java 25. Paper binds to
+source, then runs `bash ../arc-core/.github/actions/paper-e2e/run.sh build/plugwright --shared-client plugwrightTest` with Java 25. Paper binds to
 localhost:25565 and uses disposable world/plugin data.
 
 Before Paper starts, CI seeds a non-empty `spawn` glyph catalog in disposable
@@ -71,7 +71,7 @@ cd ..
   python3 src/test/e2e/fixtures/refresh-chat-glyph-catalog.py --heartbeat &
   glyph_heartbeat_pid=$!
   trap 'kill "$glyph_heartbeat_pid" 2>/dev/null || true' EXIT
-  ./gradlew --no-daemon plugwrightTest
+  bash ../arc-core/.github/actions/paper-e2e/run.sh build/plugwright --shared-client plugwrightTest
 )
 ```
 

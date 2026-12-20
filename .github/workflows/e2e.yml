@@ -55,7 +55,7 @@ jobs:
           distribution: temurin
           java-version: "25"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      - uses: alexey-va/arc-core/.github/actions/paper-e2e@1a70bc5109925f4ddbdd1d30354dcd814dfdd312
+      - uses: alexey-va/arc-core/.github/actions/paper-e2e@1346f3a75e6012700ad3a36161eace8e0fa41bad
         with:
           redis-economy: 'true'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -96,12 +96,11 @@ jobs:
             >> build/chat-glyph-catalog-heartbeat.log 2>&1 &
           glyph_heartbeat_pid=$!
           trap 'kill "$glyph_heartbeat_pid" 2>/dev/null || true; wait "$glyph_heartbeat_pid" 2>/dev/null || true' EXIT
-          bash "$PAPER_E2E_RUN" build/plugwright plugwrightTest
+          bash "$PAPER_E2E_RUN" build/plugwright --shared-client plugwrightTest
           kill -0 "$glyph_heartbeat_pid" || {
             echo "Disposable ARC glyph catalog heartbeat stopped during the E2E run" >&2
             exit 1
           }
-          git diff --exit-code -- src/test/e2e/package-lock.json
           plugin_jars=(build/libs/ArcEcoJobs-*.jar)
           if [[ ${#plugin_jars[@]} -ne 1 || ! -f "${plugin_jars[0]}" ]]; then
             echo "Expected exactly one packaged ArcEcoJobs JAR" >&2

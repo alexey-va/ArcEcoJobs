@@ -15,31 +15,42 @@ async function state(player, jobId = 'slayer') {
   return { xp: Number(match[1]), balance: Number(match[2]) };
 }
 
+async function moveNearBlock(player, target) {
+  const nearby = target.offset(0.5, 1, 2.5);
+  let confirmed = false;
+  // Mineflayer updates its position before sending the teleport confirmation.
+  const onForcedMove = () => {
+    if (player.bot.entity.position.distanceTo(nearby) < 0.5) confirmed = true;
+  };
+  player.bot.on('forcedMove', onForcedMove);
+  try {
+    await player.teleport(nearby.x, nearby.y, nearby.z);
+    await waitUntil(() => confirmed, {
+      timeout: 5000, message: `client did not confirm teleport near ${target}`,
+    });
+  } finally {
+    player.bot.off('forcedMove', onForcedMove);
+  }
+}
+
 async function placeBlock(player, x, y, z) {
-  const nearby = player.bot.entity.position.clone().set(x + 0.5, y + 1, z + 2.5);
-  await player.teleport(nearby.x, nearby.y, nearby.z);
-  await waitUntil(() => player.bot.entity.position.distanceTo(nearby) < 0.5, {
-    timeout: 5000, message: `player did not reach placement at ${x},${y},${z}`,
-  });
   const target = player.bot.entity.position.clone().set(x, y, z);
-  const reference = player.bot.blockAt(target.clone().set(x, y - 1, z));
-  assert.ok(reference, `missing reference block below ${x},${y},${z}`);
+  await moveNearBlock(player, target);
+  const reference = player.bot.blockAt(target.offset(0, -1, 0));
+  assert.equal(reference?.name, 'grass_block', `missing grass support below ${target}`);
+  assert.equal(player.bot.blockAt(target)?.name, 'air', `placement target ${target} must start empty`);
   await player.bot.equip(player.bot.inventory.items().find(item => item.name === 'stone'), 'hand');
   await player.bot.placeBlock(reference, target.clone().set(0, 1, 0));
-  await waitUntil(() => player.bot.blockAt(target)?.name !== 'air', {
+  await waitUntil(() => player.bot.blockAt(target)?.name === 'stone', {
     timeout: 5000, message: `block was not placed at ${x},${y},${z}`,
   });
 }
 
 async function breakBlock(player, x, y, z) {
-  const nearby = player.bot.entity.position.clone().set(x + 0.5, y + 1, z + 2.5);
-  await player.teleport(nearby.x, nearby.y, nearby.z);
-  await waitUntil(() => player.bot.entity.position.distanceTo(nearby) < 0.5, {
-    timeout: 5000, message: `player did not reach break at ${x},${y},${z}`,
-  });
   const target = player.bot.entity.position.clone().set(x, y, z);
+  await moveNearBlock(player, target);
   const block = player.bot.blockAt(target);
-  assert.ok(block && block.name !== 'air', `missing placed block at ${x},${y},${z}`);
+  assert.equal(block?.name, 'stone', `missing placed stone at ${target}`);
   await player.bot.equip(player.bot.inventory.items().find(item => item.name === 'diamond_pickaxe'), 'hand');
   await player.bot.dig(block);
   await waitUntil(() => player.bot.blockAt(target)?.name === 'air', {

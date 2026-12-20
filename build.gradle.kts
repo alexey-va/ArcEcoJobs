@@ -30,7 +30,6 @@ repositories {
     }
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://repo.auxilor.io/repository/maven-public/")
-    maven("https://repo.extendedclip.com/releases/")
     maven("https://jitpack.io")
 }
 
@@ -53,7 +52,7 @@ dependencies {
     compileOnly("com.github.MilkBowl:VaultAPI:1.7") { isTransitive = false }
     compileOnly("net.luckperms:api:5.5")
     compileOnly("ru.ruscrafting.thirdparty:rediseconomy:4.5.12")
-    compileOnly("me.clip:placeholderapi:2.12.3")
+    compileOnly("ru.ruscrafting.thirdparty:placeholderapi:2.12.3")
 
     testImplementation("io.kotest:kotest-runner-junit5:6.0.7")
     testImplementation("io.kotest:kotest-assertions-core:6.0.7")
@@ -66,7 +65,7 @@ dependencies {
     testImplementation("com.github.MilkBowl:VaultAPI:1.7") { isTransitive = false }
     testImplementation("net.luckperms:api:5.5")
     testImplementation("ru.ruscrafting.thirdparty:rediseconomy:4.5.12")
-    testImplementation("me.clip:placeholderapi:2.12.3")
+    testImplementation("ru.ruscrafting.thirdparty:placeholderapi:2.12.3")
     testImplementation("ru.ruscrafting.arc:arc-core-paper-testing:2.7.100")
     testImplementation("ru.ruscrafting.arc:arc-core-paper-api:2.7.100")
     testImplementation("org.yaml:snakeyaml:2.5")

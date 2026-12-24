@@ -78,7 +78,7 @@ data class AddonSettings(
             require(boostCacheMillis in 100..10_000) {
                 "boosts.cache-millis must be between 100 and 10000"
             }
-            val maximumBoostDuration = DurationParser.parse(yaml.getString("boosts.maximum-duration", "30d")!!)
+            val maximumBoostDuration = DurationParser.parse(yaml.getString("boosts.maximum-duration", "60d")!!)
                 ?: error("boosts.maximum-duration is invalid")
             val maximumStackedBoostDuration = DurationParser.parse(
                 yaml.getString("boosts.maximum-stacked-duration", "365d")!!,

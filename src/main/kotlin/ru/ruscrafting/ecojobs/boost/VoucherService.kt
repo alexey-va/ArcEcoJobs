@@ -52,7 +52,7 @@ class VoucherService(
     private val issuedAtKey = key("voucher_issued_at")
     private val signatureKey = key("voucher_signature")
 
-    fun create(preset: BoosterPreset, audience: Player, overrides: VoucherOverrides = VoucherOverrides(), shopPreview: Boolean = false): ItemStack {
+    fun create(preset: BoosterPreset, audience: Player, overrides: VoucherOverrides = VoucherOverrides(), shopPreview: Boolean = false, previewPrice: Component? = null): ItemStack {
         val payload = VoucherPayload(
             presetId = preset.id,
             voucherId = UUID.randomUUID(),
@@ -62,7 +62,7 @@ class VoucherService(
             jobs = overrides.jobs ?: preset.jobs,
             issuedAtEpochSecond = Instant.now().epochSecond,
         )
-        return create(preset, audience, payload, shopPreview)
+        return create(preset, audience, payload, shopPreview, previewPrice)
     }
 
     fun create(preset: BoosterPreset, audience: Player, voucherId: UUID, issuedAtEpochSecond: Long): ItemStack = create(
@@ -79,7 +79,7 @@ class VoucherService(
         ),
     )
 
-    private fun create(preset: BoosterPreset, audience: Player, payload: VoucherPayload, shopPreview: Boolean = false): ItemStack {
+    private fun create(preset: BoosterPreset, audience: Player, payload: VoucherPayload, shopPreview: Boolean = false, previewPrice: Component? = null): ItemStack {
         validatePayload(payload)
         val values = displayValues(payload, audience)
         return ItemStack(preset.item.material).apply {
@@ -92,7 +92,7 @@ class VoucherService(
                 }
                 val price = preset.price?.takeIf { shopPreview }?.let {
                     locale.render("menu.shop.price", audience, mapOf(
-                        "price" to locale.text(it.amount.toPlainString()),
+                        "price" to (previewPrice ?: locale.text(it.amount.toPlainString())),
                         "currency" to locale.render("menu.shop.currency-${it.currency.name.lowercase()}", audience),
                     ))
                 }

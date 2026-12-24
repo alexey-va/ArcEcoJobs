@@ -143,12 +143,12 @@ menu:
 
   shop:
     action: '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>ЛКМ <#b8b8b8>— к покупке'
-    title: '<#20252b>Магазин усилителей'
+    title: '<#20252b>Лавка усилений'
     currency-money: '<white>💰</white>'
     currency-tokens: '<white></white>'
     price: '<#8c8c8c>• <#b8b8b8>Цена: <#edbf70><price><currency>'
     confirm-title: '<#20252b>Подтвердите покупку'
-    confirm-name: '<#9bd48d>Купить талон за <price><currency>'
+    confirm-name: '<#9bd48d>Купить за <price><currency>'
     cancel-name: '<#b8b8b8>Назад'
     cancel-lore:
       - ''
@@ -157,33 +157,37 @@ menu:
       - '<#8c8c8c>[<#8ec8f4>▶<#8c8c8c>] <#8ec8f4>ЛКМ <#b8b8b8>— вернуться'
     confirm-lore:
       - ''
-      - '<#f4d87a><type> <#9bd48d><multiplier>  <#e8dfd2>·  <duration>'
-      - '<#c4abff><jobs>'
+      - '<#9bd48d><type> <multiplier> <#e8dfd2>· <duration>'
+      - '<#e8dfd2><jobs>'
       - ''
-      - '<#b8b8b8>К оплате <#f4d87a><price><currency> <#b8b8b8>(<currency_name>)'
+      - '<#e8dfd2>К оплате <price><currency> <#aaa49a>(<currency_name>)'
       - ''
-      - '<#b8b8b8>В инвентаре появится <#f4d87a>один талон<#b8b8b8>.'
-      - '<#b8b8b8>Нажмите <#9bd48d>ПКМ с талоном в руке<#b8b8b8>, чтобы начать отсчёт.'
-      - '<#b8b8b8>После активации время идёт и вне игры.'
+      - '<#e8dfd2>Нажмите <#9bd48d>ПКМ с талоном в руке<#e8dfd2>, чтобы начать.'
+      - '<#e8dfd2>Время идёт и вне игры.'
       - ''
       - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>ЛКМ <#b8b8b8>— купить'
-    title-money: '<#20252b>Лавка усилений · Монеты'
-    title-tokens: '<#20252b>Лавка усилений · Жетоны'
+    section-money: '<#fff2df>Монеты'
+    section-paid: '<#fff2df>Оплаченные талоны'
+    section-tokens: '<#fff2df>Жетоны'
     name-money: 'монеты'
-    name-tokens: 'премиум-жетоны'
-    switch-money: '<#92bed8>За монеты'
-    switch-tokens: '<#92bed8>За жетоны'
-    switch-lore: '<#e8dfd2>Показать талоны за другую валюту.'
-    effect-all: 'Доход и опыт'
+    name-tokens: 'жетоны'
+    effect-all: 'Буст'
     effect-xp: 'Опыт'
     effect-money: 'Доход'
+    day: '<days> день'
+    few-days: '<days> дня'
+    days: '<days> дней'
     empty-name: '<#e8dfd2>Сейчас в лавке нет талонов.'
-    offer-name: '<white><type> <#9bd48d><multiplier> <#e8dfd2>· <duration> · <#f4d87a><price><currency>'
+    offer-name: '<white><type> <multiplier> · <duration> · <price><currency>'
     offer-lore:
-      - '<#c4abff><jobs>'
-      - '<#e8dfd2>Валюта — <#f4d87a><currency_name>'
-      - ''
-      - '<#e8dfd2>Дальше вы сможете подтвердить покупку.'
+      - '<#9bd48d><type> <multiplier> <#e8dfd2>· <duration>'
+      - '<#e8dfd2><jobs>'
+      - '<#e8dfd2>Цена <price><currency>'
+      - '<hint>'
+    unavailable: '<#ff6b61>Недостаточно средств'
+    available: '<#92bed8>Перейти к подтверждению'
+    claim: '<#9bd48d>Забрать талон'
+    paid: '<#9bd48d>Уже оплачено'
 
   catalog:
     title: '<#20252b>Каталог профессий'
@@ -499,6 +503,18 @@ menu:
     preset-action-disabled: '<#8c8c8c>Выдача отключена в конфигурации'
 
 booster:
+  combined:
+    name: '<#9bd48d><b>Буст <multiplier></b> <#fff2df>· <duration>'
+    lore:
+      - ''
+      - '<#9bd48d><multiplier> <#e8dfd2>· <type>'
+      - '<#c4abff><jobs>'
+      - '<price>'
+      - ''
+      - '<#e8dfd2>До активации талон можно передать.'
+      - '<#e8dfd2>Время идёт и вне игры.'
+      - ''
+      - '<action>'
   activate-action: <#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>ПКМ <#b8b8b8>— активировать
   money-badge: <#b8b8b8>Обычный талон
 
@@ -563,7 +579,7 @@ booster:
 
 dialog:
   shop:
-    description: '<#e8dfd2>Выберите талон и <#f4d87a>проверьте цену<#e8dfd2> перед оплатой.<newline>Усиление начнётся только после <#9bd48d>ПКМ по талону<#e8dfd2>.'
+    description: '<#e8dfd2>Буст повышает <#9bd48d>доход и опыт<#e8dfd2> за работу.<newline>Голосуйте за сервер в <#92bed8>/vote<#e8dfd2>, чтобы получить жетоны.'
     processing: '<#e8dfd2>Проверяем оплату. Результат придёт в чат.'
 
   shop-confirm:

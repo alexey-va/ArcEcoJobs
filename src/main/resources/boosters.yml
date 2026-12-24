@@ -1,7 +1,8 @@
 boosters:
+  # Retain original IDs and signed voucher terms. Only combined offers are for sale.
   brief-shift:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "1500"
     currency: MONEY
     type: ALL
@@ -22,7 +23,7 @@ boosters:
 
   workday:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "5000"
     currency: MONEY
     type: ALL
@@ -43,7 +44,7 @@ boosters:
 
   long-shift:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "12000"
     currency: MONEY
     type: ALL
@@ -64,7 +65,7 @@ boosters:
 
   focused-xp:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "2000"
     currency: MONEY
     type: XP
@@ -85,7 +86,7 @@ boosters:
 
   mastery-shift:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "6500"
     currency: MONEY
     type: XP
@@ -106,7 +107,7 @@ boosters:
 
   mastery-marathon:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "11000"
     currency: MONEY
     type: XP
@@ -127,7 +128,7 @@ boosters:
 
   quick-profit:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "1000"
     currency: MONEY
     type: MONEY
@@ -148,7 +149,7 @@ boosters:
 
   profit-shift:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "3500"
     currency: MONEY
     type: MONEY
@@ -169,7 +170,7 @@ boosters:
 
   profit-marathon:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "6500"
     currency: MONEY
     type: MONEY
@@ -190,7 +191,7 @@ boosters:
 
   all-15-3d:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "90"
     currency: TOKENS
     type: ALL
@@ -201,7 +202,7 @@ boosters:
 
   all-15-7d:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "180"
     currency: TOKENS
     type: ALL
@@ -219,11 +220,11 @@ boosters:
     multiplier: 1.5
     duration: 14d
     jobs: [all]
-    item: {material: ECHO_SHARD, name-key: booster.premium-all-14d.name, lore-key: booster.common.lore, glint: true}
+    item: {material: ECHO_SHARD, name-key: booster.combined.name, lore-key: booster.combined.lore, glint: true}
 
   xp-20-3d:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "130"
     currency: TOKENS
     type: XP
@@ -234,7 +235,7 @@ boosters:
 
   xp-20-7d:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "260"
     currency: TOKENS
     type: XP
@@ -245,7 +246,7 @@ boosters:
 
   xp-20-14d:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "480"
     currency: TOKENS
     type: XP
@@ -256,7 +257,7 @@ boosters:
 
   money-20-3d:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "110"
     currency: TOKENS
     type: MONEY
@@ -267,7 +268,7 @@ boosters:
 
   money-20-7d:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "220"
     currency: TOKENS
     type: MONEY
@@ -278,7 +279,7 @@ boosters:
 
   money-20-14d:
     enabled: true
-    shop-visible: true
+    shop-visible: false
     price: "400"
     currency: TOKENS
     type: MONEY
@@ -286,3 +287,58 @@ boosters:
     duration: 14d
     jobs: [all]
     item: {material: NAUTILUS_SHELL, name-key: booster.premium-money-14d.name, lore-key: booster.common.lore, glint: true}
+
+  all-125-1d:
+    enabled: true
+    shop-visible: true
+    price: "5000"
+    currency: MONEY
+    type: ALL
+    multiplier: 1.25
+    duration: 1d
+    jobs: [all]
+    item: {material: AMETHYST_SHARD, name-key: booster.combined.name, lore-key: booster.combined.lore, glint: true}
+
+  all-125-7d:
+    enabled: true
+    shop-visible: true
+    price: "30000"
+    currency: MONEY
+    type: ALL
+    multiplier: 1.25
+    duration: 7d
+    jobs: [all]
+    item: {material: CLOCK, name-key: booster.combined.name, lore-key: booster.combined.lore, glint: true}
+
+  all-125-30d:
+    enabled: true
+    shop-visible: true
+    price: "120000"
+    currency: MONEY
+    type: ALL
+    multiplier: 1.25
+    duration: 30d
+    jobs: [all]
+    item: {material: ECHO_SHARD, name-key: booster.combined.name, lore-key: booster.combined.lore, glint: true}
+
+  all-15-30d:
+    enabled: true
+    shop-visible: true
+    price: "630"
+    currency: TOKENS
+    type: ALL
+    multiplier: 1.5
+    duration: 30d
+    jobs: [all]
+    item: {material: CLOCK, name-key: booster.combined.name, lore-key: booster.combined.lore, glint: true}
+
+  all-15-60d:
+    enabled: true
+    shop-visible: true
+    price: "1140"
+    currency: TOKENS
+    type: ALL
+    multiplier: 1.5
+    duration: 60d
+    jobs: [all]
+    item: {material: ECHO_SHARD, name-key: booster.combined.name, lore-key: booster.combined.lore, glint: true}

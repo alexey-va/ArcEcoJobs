@@ -10,8 +10,15 @@ Joining a paid job and leaving any job require a second screen with the current 
 
 `/arcjobs boost list` shows the player's own boosts, including for staff with player access.
 `/arcjobs boost list <player>` retains the administrative permission checks.
-`/arcjobs shop` opens the shop directly. Native shop pages separate coins and
-tokens. A voucher is charged only after the player confirms the displayed price.
+`/arcjobs shop` opens the shop directly. The native shop shows coins and tokens together.
+Each section compares durations of one income and XP boost. Unaffordable
+prices are red. A voucher is charged only after the player confirms the
+displayed price. See the [catalog assessment](docs/economy-boosts-20261224.md).
+
+ArcFarms can read `ArcEcoJobsPlugin.jobBoosts(UUID, String)` on the server
+thread. A loaded LuckPerms user returns a `long[]` with money and XP factors
+(100 is 1×), then their expiry times in epoch milliseconds (0 for no boost).
+Missing users and an unready plugin return null. The read never loads storage.
 
 The native footer returns to the previous screen or closes a direct entry.
 Dialogs follow ARC's Escape preference (`arc-menu-escape`). Navigation preserves

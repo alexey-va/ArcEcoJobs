@@ -85,7 +85,7 @@ internal class JobsAdminMenu(
         val entries = boosters().values().toList()
         val current = page.coerceIn(0, ((entries.size - 1) / 6).coerceAtLeast(0))
         val buttons = entries.drop(current * 6).take(6).mapIndexed { i, preset ->
-            PaperDialogButton(PaperDialogActionId.of("preset_$i"), locale.render(preset.item.nameKey, player),
+            PaperDialogButton(PaperDialogActionId.of("preset_$i"), locale.presetName(preset, player),
                 tooltip = Component.text(preset.id), width = 230, onClick = {
                     run(player, "presets", listOf("booster", "inspect", preset.id),
                         extra = if (preset.enabled) listOf(button(player, "give") { form(player, "give", mapOf("preset" to preset.id)) }) else emptyList(),

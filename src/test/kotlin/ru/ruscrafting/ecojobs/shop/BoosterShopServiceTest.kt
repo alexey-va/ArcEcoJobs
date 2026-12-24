@@ -163,9 +163,13 @@ class BoosterShopServiceTest : StringSpec({
             val restartedShop = BoosterShopService({ true }, reopened, pay, storage, nativeWork) { _, _, _ ->
                 error("Recovery must use the original voucher")
             }
-            restartedShop.buy(player, offer, delivery).join() shouldBe PurchaseResult.InventoryFull
+            restartedShop.paidVouchers(player) shouldBe listOf(paid)
+            val retired = offer.copy(shopVisible = false)
+            restartedShop.buy(player, retired, delivery).join() shouldBe PurchaseResult.InventoryFull
             delivery.room = true
-            restartedShop.buy(player, offer, delivery).join() shouldBe PurchaseResult.Delivered(paid.copy(state = PurchaseState.DELIVERED))
+            restartedShop.buy(player, retired, delivery).join() shouldBe PurchaseResult.Delivered(paid.copy(state = PurchaseState.DELIVERED))
+            restartedShop.paidVouchers(player) shouldBe emptyList()
+            restartedShop.buy(player, retired, delivery).join() shouldBe PurchaseResult.Unavailable
             delivery.bytes.single().decodeToString() shouldBe started.voucherId.toString()
             delivery.saves shouldBe 1
             pay.charges shouldBe 1

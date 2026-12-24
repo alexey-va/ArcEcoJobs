@@ -11,6 +11,7 @@ import ru.arc.paper.testing.MockBukkitTestRuntime
 import ru.ruscrafting.ecojobs.config.AddonSettings
 import ru.ruscrafting.ecojobs.config.BoosterItemDefinition
 import ru.ruscrafting.ecojobs.config.BoosterPreset
+import ru.ruscrafting.ecojobs.config.BoosterRegistry
 import ru.ruscrafting.ecojobs.config.GuiItems
 import ru.ruscrafting.ecojobs.config.JobsLocale
 import ru.ruscrafting.ecojobs.config.ShopCurrency
@@ -51,7 +52,7 @@ class VoucherServiceTest : StringSpec({
             boostCacheMillis = 1_000,
             minimumMultiplierBasisPoints = 101,
             maximumMultiplierBasisPoints = 1_000,
-            maximumBoostDuration = Duration.ofDays(30),
+            maximumBoostDuration = Duration.ofDays(60),
             maximumStackedBoostDuration = Duration.ofDays(365),
             requireMoneyPlaceholder = true,
             guiItems = GuiItems.vanilla(),
@@ -93,6 +94,22 @@ class VoucherServiceTest : StringSpec({
 
     afterSpec {
         dataFolder.toFile().deleteRecursively()
+    }
+
+    "both the longest combined voucher and retired single-effect vouchers keep their signed terms" {
+        val player = paper.server.getPlayer("VoucherQA")!!
+        val resources = project.resolve("src/main/resources")
+        val settings = AddonSettings.load(resources.resolve("config.yml").toFile())
+        val registry = BoosterRegistry.load(resources.resolve("boosters.yml").toFile(), settings, setOf("miner"))
+        for (id in listOf("all-15-60d", "profit-shift", "focused-xp")) {
+            val offer = registry.get(id)!!
+            val inspected = service.inspect(service.create(offer, player)).shouldBeInstanceOf<VoucherInspection.Valid>()
+            inspected.payload.presetId shouldBe id
+            inspected.payload.durationSeconds shouldBe offer.duration.seconds
+            inspected.payload.multiplierBasisPoints shouldBe offer.multiplierBasisPoints
+            inspected.payload.type shouldBe offer.type
+            inspected.payload.jobs shouldBe setOf("all")
+        }
     }
 
     "created voucher preserves configured item metadata and signed payload" {

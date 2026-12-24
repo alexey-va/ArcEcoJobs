@@ -100,6 +100,21 @@ class BoostService internal constructor(
         }
     }
 
+    /** Money and XP in hundredths, then both absolute expiry times in epoch milliseconds. */
+    internal fun jobBoosts(playerId: UUID, jobId: String): LongArray? {
+        val user = luckPerms.userManager.getUser(playerId) ?: return null
+        val now = Instant.now()
+        val active = decode(user).filter { it.expiresAt > now }
+        fun best(type: BoostType) = active.filter { it.applies(jobId, type) }
+            .maxWithOrNull(compareBy(BoostInstance::multiplierBasisPoints, BoostInstance::expiresAt))
+        val money = best(BoostType.MONEY)
+        val xp = best(BoostType.XP)
+        return longArrayOf(
+            money?.multiplierBasisPoints?.toLong() ?: 100L, xp?.multiplierBasisPoints?.toLong() ?: 100L,
+            money?.expiresAt?.toEpochMilli() ?: 0L, xp?.expiresAt?.toEpochMilli() ?: 0L,
+        )
+    }
+
     fun multiplier(player: Player, jobId: String, type: BoostType): Double =
         Multipliers.effective(active(player), jobId, type)
 

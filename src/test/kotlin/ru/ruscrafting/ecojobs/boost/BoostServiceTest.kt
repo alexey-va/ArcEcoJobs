@@ -178,6 +178,25 @@ private fun runBoostServiceScenario(paper: MockBukkitTestRuntime) =
             ledger,
             UsedVoucherLookup { CompletableFuture.completedFuture(globallyUsed) },
         )
+        every { users.getUser(player.uniqueId) } returns null
+        service.jobBoosts(player.uniqueId, "miner") shouldBe null
+        every { users.getUser(player.uniqueId) } returns user
+        val expiry = Instant.now().plusSeconds(120)
+        fun addNode(type: BoostType, rate: Int, scope: String, expiresAt: Instant = expiry) {
+            val key = BoostNodeCodec.encode(type, rate, scope, UUID.randomUUID())
+            stored[key] = nodeFactory.create(key, expiresAt)
+        }
+        addNode(BoostType.XP, 200, "miner")
+        addNode(BoostType.MONEY, 150, "farmer")
+        addNode(BoostType.ALL, 125, "all")
+        addNode(BoostType.ALL, 300, "all", Instant.now().minusSeconds(1))
+        val end = expiry.toEpochMilli()
+        service.jobBoosts(player.uniqueId, "miner")!!.toList() shouldBe listOf(125L, 200L, end, end)
+        service.jobBoosts(player.uniqueId, "farmer")!!.toList() shouldBe listOf(150L, 125L, end, end)
+        service.jobBoosts(player.uniqueId, "lumberjack")!!.toList() shouldBe listOf(125L, 125L, end, end)
+        stored.clear()
+        service.jobBoosts(player.uniqueId, "miner")!!.toList() shouldBe listOf(100L, 100L, 0L, 0L)
+        verify(exactly = 0) { users.loadUser(any<UUID>()) }
         val voucherId = UUID.randomUUID()
         val payload = VoucherPayload(
             presetId = "workday",

@@ -197,7 +197,7 @@ class JobsCommand(
                 "amount" to text(amount), "id" to text(preset.id), "player" to text(target.name),
             ))
             val received = locale.render("message.booster-received", target, mapOf(
-                "amount" to text(amount), "item" to locale.render(preset.item.nameKey, target),
+                "amount" to text(amount), "item" to locale.presetName(preset, target),
             ))
             if ((sender as? Player)?.uniqueId == target.uniqueId) emit(received) else target.sendMessage(received)
             return true

@@ -9,6 +9,7 @@ import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.entity.Player
 import ru.ruscrafting.ecojobs.domain.DurationParser
+import ru.ruscrafting.ecojobs.domain.Multipliers
 import java.io.File
 import java.time.Duration
 
@@ -74,12 +75,33 @@ class JobsLocale(
         audience,
     )
 
+    fun presetName(preset: BoosterPreset, audience: CommandSender?): Component = render(
+        preset.item.nameKey, audience, mapOf(
+            "type" to type(preset.type, audience),
+            "multiplier" to text(Multipliers.format(preset.multiplierBasisPoints)),
+            "duration" to text(duration(preset.duration, audience)),
+        ),
+    )
+
     fun allJobs(audience: CommandSender?): Component = render("common.all-jobs", audience)
 
     fun duration(duration: Duration, audience: CommandSender?): String = DurationParser.format(
         duration,
         russian = usesRussian(audience),
     )
+
+    fun shopDuration(value: Duration, audience: CommandSender?): Component {
+        val days = value.toDays()
+        if (value != Duration.ofDays(days)) return text(duration(value, audience))
+        val key = when {
+            !usesRussian(audience) -> if (days == 1L) "day" else "days"
+            days % 100 in 11L..14L -> "days"
+            days % 10 == 1L -> "day"
+            days % 10 in 2L..4L -> "few-days"
+            else -> "days"
+        }
+        return render("menu.shop.$key", audience, mapOf("days" to text(days)))
+    }
 
     fun validate(presets: Collection<BoosterPreset> = emptyList()) {
         validate(russian, english)

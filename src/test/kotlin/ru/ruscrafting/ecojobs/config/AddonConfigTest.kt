@@ -30,7 +30,7 @@ class AddonConfigTest : StringSpec({
         boostCacheMillis = 1_000,
         minimumMultiplierBasisPoints = 101,
         maximumMultiplierBasisPoints = 1_000,
-        maximumBoostDuration = Duration.ofDays(30),
+        maximumBoostDuration = Duration.ofDays(60),
         maximumStackedBoostDuration = Duration.ofDays(365),
         requireMoneyPlaceholder = true,
         guiItems = GuiItems.vanilla(),
@@ -311,16 +311,23 @@ class AddonConfigTest : StringSpec({
         gui.catalog.material shouldBe Material.CRAFTING_TABLE
     }
 
-    "bundled catalog keeps nine money and nine token offers" {
+    "bundled catalog offers only joint income and XP vouchers and keeps former presets hidden" {
         val registry = BoosterRegistry.load(
             project.resolve("src/main/resources/boosters.yml").toFile(),
             settings,
             setOf("miner"),
         )
-        registry.values().size shouldBe 18
-        registry.values().count { it.shopVisible } shouldBe 18
-        registry.values().count { it.shopVisible && it.price?.currency == ShopCurrency.MONEY } shouldBe 9
-        registry.values().count { it.shopVisible && it.price?.currency == ShopCurrency.TOKENS } shouldBe 9
+        registry.values().size shouldBe 23
+        val offers = registry.values().filter { it.shopVisible }.sortedBy { it.duration }
+        offers.size shouldBe 6
+        offers.all { it.enabled && it.type == BoostType.ALL && it.jobs == setOf("all") } shouldBe true
+        fun terms(currency: ShopCurrency) = offers.filter { it.price!!.currency == currency }
+            .map { Triple(it.duration.toDays(), it.multiplierBasisPoints, it.price!!.amount.intValueExact()) }
+        terms(ShopCurrency.MONEY) shouldBe listOf(Triple(1L, 125, 5000), Triple(7L, 125, 30000), Triple(30L, 125, 120000))
+        terms(ShopCurrency.TOKENS) shouldBe listOf(Triple(14L, 150, 320), Triple(30L, 150, 630), Triple(60L, 150, 1140))
+        registry.get("profit-shift")!!.shopVisible shouldBe false
+        registry.get("profit-shift")!!.type shouldBe BoostType.MONEY
+        registry.get("profit-shift")!!.duration shouldBe Duration.ofHours(2)
         registry.values().map { it.item.material }.none {
             it in setOf(Material.EXPERIENCE_BOTTLE, Material.HONEY_BOTTLE, Material.POTION, Material.SPLASH_POTION)
         } shouldBe true
@@ -336,8 +343,10 @@ class AddonConfigTest : StringSpec({
             opsRoot().resolve("classic/plugins/ArcEcoJobs/boosters.yml"),
             opsRoot().resolve("classic_survival/plugins/ArcEcoJobs/boosters.yml"),
         ).forEach { path ->
-            val actual = BoosterRegistry.load(path.toFile(), settings, setOf("miner"))
+            val deployed = AddonSettings.load(path.resolveSibling("config.yml").toFile())
+            val actual = BoosterRegistry.load(path.toFile(), deployed, setOf("miner"))
                 .values().associateBy(BoosterPreset::id)
+            JobsLocale(path.parent.toFile()) { deployed }.validate(actual.values)
             actual.keys shouldBe expected.keys
             actual.forEach { (id, preset) ->
                 val bundled = expected.getValue(id)

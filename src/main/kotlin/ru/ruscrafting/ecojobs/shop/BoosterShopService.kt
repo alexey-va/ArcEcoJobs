@@ -37,17 +37,29 @@ enum class DeliveryOutcome {
 enum class PurchaseState { RESERVED, CHARGING, CHARGED, DELIVERING, DELIVERED, FAILED }
 
 data class ShopPurchase(val id: UUID, val playerId: UUID, val presetId: String, val voucherId: UUID, val price: BoosterPrice, val createdAt: Instant, val voucherBytes: String, val state: PurchaseState)
-interface ShopPurchaseStore { fun findOpen(playerId: UUID, presetId: String): ShopPurchase?; fun create(purchase: ShopPurchase): ShopPurchase; fun update(purchase: ShopPurchase): ShopPurchase }
+interface ShopPurchaseStore {
+    fun findOpen(playerId: UUID, presetId: String): ShopPurchase?
+    fun create(purchase: ShopPurchase): ShopPurchase
+    fun update(purchase: ShopPurchase): ShopPurchase
+    fun paidVouchers(playerId: UUID): List<ShopPurchase> = emptyList()
+}
 
 class AtomicShopPurchaseStore(dataFolder: Path) : ShopPurchaseStore {
     private val store = AtomicFileStore(dataFolder, Path.of("data/shop-purchases.txt"), 32L * 1024 * 1024,
         { records -> records.joinToString("\n") { it.encode() }.toByteArray(StandardCharsets.UTF_8) },
         { bytes -> bytes.toString(StandardCharsets.UTF_8).lineSequence().filter(String::isNotBlank).map(::decodePurchase).toList() })
     private val records = store.loadOrDefault { emptyList() }.associateBy { it.id }.toMutableMap()
+    // A render must never wait for the journal writer. Keep only the handful of unsettled deliveries here.
+    @Volatile private var paid = paidByPlayer()
+    private fun paidByPlayer() = records.values.filter {
+        it.state == PurchaseState.CHARGED || it.state == PurchaseState.DELIVERING
+    }.groupBy(ShopPurchase::playerId)
+    override fun paidVouchers(playerId: UUID) = paid[playerId].orEmpty()
+
     @Synchronized override fun findOpen(playerId: UUID, presetId: String) = records.values.firstOrNull { it.playerId == playerId && it.presetId == presetId && it.state != PurchaseState.DELIVERED && it.state != PurchaseState.FAILED }
     @Synchronized override fun create(purchase: ShopPurchase): ShopPurchase { require(findOpen(purchase.playerId, purchase.presetId) == null); return commit(records.toMutableMap().apply { put(purchase.id, purchase) }, purchase) }
     @Synchronized override fun update(purchase: ShopPurchase): ShopPurchase = commit(records.toMutableMap().apply { put(purchase.id, purchase.copy()) }, purchase)
-    private fun commit(candidate: MutableMap<UUID, ShopPurchase>, result: ShopPurchase): ShopPurchase { store.write(candidate.values.sortedBy { it.createdAt }); records.clear(); records.putAll(candidate); return result }
+    private fun commit(candidate: MutableMap<UUID, ShopPurchase>, result: ShopPurchase): ShopPurchase { store.write(candidate.values.sortedBy { it.createdAt }); records.clear(); records.putAll(candidate); paid = paidByPlayer(); return result }
     private fun ShopPurchase.encode() = listOf(id, playerId, presetId, voucherId, price.currency, price.amount, createdAt.epochSecond, voucherBytes, state).joinToString("|")
     private fun decodePurchase(raw: String): ShopPurchase { val p = raw.split('|'); require(p.size == 9); return ShopPurchase(UUID.fromString(p[0]), UUID.fromString(p[1]), p[2], UUID.fromString(p[3]), BoosterPrice(ru.ruscrafting.ecojobs.config.ShopCurrency.parse(p[4]), p[5].toBigDecimal()), Instant.ofEpochSecond(p[6].toLong()), p[7], PurchaseState.valueOf(p[8])) }
 }
@@ -66,6 +78,12 @@ class BoosterShopService(
 ) {
     private val inFlight = ConcurrentHashMap<UUID, CompletableFuture<PurchaseResult>>()
     internal fun purchasesInFlight(): Int = inFlight.size
+
+    fun paidVouchers(playerId: UUID) = store.paidVouchers(playerId)
+
+    fun canAfford(playerId: UUID, price: BoosterPrice): Boolean = runCatching {
+        payment.forCurrency(price.currency)?.has(playerId, price.amount) == true
+    }.getOrDefault(false)
 
     fun buy(playerId: UUID, preset: BoosterPreset, delivery: ShopDeliveryGateway): CompletableFuture<PurchaseResult> {
         val result = CompletableFuture<PurchaseResult>()
@@ -100,7 +118,7 @@ class BoosterShopService(
                 nativeWork.call({ true }) {
                     when {
                         !enabled() || !offerCurrent(playerId, preset) -> PurchaseResult.Unavailable
-                        !runCatching { payment.forCurrency(reserved.price.currency)?.has(playerId, reserved.price.amount) == true }.getOrDefault(false) -> PurchaseResult.InsufficientFunds
+                        !canAfford(playerId, reserved.price) -> PurchaseResult.InsufficientFunds
                         else -> null
                     }
                 }.thenCompose { rejected ->

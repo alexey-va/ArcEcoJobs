@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render captured Paper dialog components with the canonical RusCrafting renderer."""
 import argparse
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -17,6 +18,21 @@ manifest = yaml.safe_load((root / 'visual-preview.yml').read_text())
 manifest['sources'] = {}
 manifest['surfaces'] = {'dialogs': []}
 # Deduplicate repeat visits while preserving distinct loading/disabled/selected states.
+glyphs = {}
+def collect_glyphs(value):
+    if isinstance(value, dict):
+        for child in value.values():
+            collect_glyphs(child)
+    elif isinstance(value, str):
+        fonts = ['minecraft:default']
+        for token in re.finditer(r'<font:([^>]+)>|</font>|[💰\ue000-\uf8ff\U000f0000-\U0010fffd]', value):
+            if token[1]:
+                fonts.append('minecraft:default' if token[1] == 'default' else token[1])
+            elif token[0] == '</font>':
+                fonts.pop()
+            else:
+                glyphs[token[0]] = fonts[-1]
+
 seen = set()
 for path in sorted((root / 'build/dialog-snapshots').glob('*.yml')):
     if args.screen_prefix and not path.stem.split('-', 1)[-1].startswith(args.screen_prefix):
@@ -25,7 +41,17 @@ for path in sorted((root / 'build/dialog-snapshots').glob('*.yml')):
     if serialized in seen:
         continue
     seen.add(serialized)
+    # The preview renderer does not resolve negated MiniMessage decorations or client translations.
+    serialized = re.sub(r'</?!(?:bold|shadow|underlined|obfuscated|strikethrough|italic)>', '', serialized)
+    close = 'Закрыть' if re.search('[А-Яа-я]', serialized) else 'Close'
+    serialized = re.sub(r'<lang:(mco.selectServer.close|mco.notification.dismiss)>', close, serialized)
+    serialized = re.sub(r'<lang_or:mco\.notification\.dismiss:([^>]+)>', r'\1', serialized)
     screen = yaml.safe_load(serialized)
+    collect_glyphs(screen)
+    normalized = root / 'build/dialog-preview-snapshots' / path.name
+    normalized.parent.mkdir(parents=True, exist_ok=True)
+    normalized.write_text(serialized)
+    path = normalized
     # Core renders footer-only screens as native notice dialogs. The preview
     # uses its equivalent centered one-button layout without adding an action.
     if not screen.get('buttons') and screen.get('exit'):
@@ -56,6 +82,7 @@ for path in sorted((root / 'build/dialog-snapshots').glob('*.yml')):
     })
 if not seen:
     parser.error('No dialog snapshots: run ./gradlew test first')
+manifest['glyphs'] = [{'character': c, 'provider': font} for c, font in sorted(glyphs.items())]
 generated = root / 'build/dialog-preview-manifest.yml'
 generated.write_text(yaml.safe_dump(manifest, allow_unicode=True, sort_keys=False))
 command = [sys.executable, '-B', str(args.ops_root / '.agents/skills/design-ruscrafting-surfaces/scripts/render_plugin_surface_dump.py'),

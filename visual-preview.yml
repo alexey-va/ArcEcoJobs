@@ -1,7 +1,11 @@
 schema: 1
 plugin: ArcEcoJobs
-minecraft-version: '1.21.11'
-minecraft-client-sha1: ba2df812c2d12e0219c489c4cd9a5e1f0760f5bd
+minecraft-version: '26.3'
+minecraft-client-sha1: e877b6a07acd633fb3bb475002175cec036e7b87
+minecraft-asset-index-sha1: 56132402bccfa768f4c4d8f2a9db1f9df3fa8dfe
+resource-pack:
+  url: https://storage.yandexcloud.net/ruscraftinresources/RusCraftingResource.zip
+  sha256-url: https://storage.yandexcloud.net/ruscraftinresources/RusCraftingResource.zip.sha256
 placeholders:
   '!italic': ''
   br: "\n"

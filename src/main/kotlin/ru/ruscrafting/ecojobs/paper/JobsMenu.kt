@@ -70,8 +70,12 @@ sealed interface JobsView {
     data class Help(val back: JobsView) : JobsView
     data class Admin(val back: JobsView) : JobsView
     data class Presets(val page: Int, val back: JobsView) : JobsView
-    data class Shop(val page: Int, val back: JobsView) : JobsView
+    data class Shop(val page: Int, val back: JobsView, val offers: List<ShopOffer> = emptyList()) : JobsView
     data class ShopConfirm(val preset: BoosterPreset, val back: JobsView) : JobsView
+}
+
+data class ShopOffer(val preset: BoosterPreset, val affordable: Boolean, val paid: Boolean = false) {
+    val price get() = requireNotNull(preset.price)
 }
 
 class JobsMenu(
@@ -930,77 +934,79 @@ class JobsMenu(
         show(player, currentView, inventory)
     }
 
-    private fun shopPages(player: Player, view: JobsView.Shop): List<List<BoosterPreset>> {
-        val offers = boosters().values().filter { it.enabled && it.shopVisible && it.price != null }
-        val pageSize = content(view, player).size
-        if (!usesDialog(player)) return offers
-            .sortedWith(compareBy({ it.price!!.currency }, { it.price!!.amount }, { it.id })).chunked(pageSize)
-        // A whole row compares the available durations of the same effect.
-        // Even a partially disabled catalog must never put two currencies on one page.
-        return ShopCurrency.entries.flatMap { currency ->
-            offers.filter { it.price!!.currency == currency }
-                .sortedWith(compareBy({ it.type }, { it.duration }, { it.price!!.amount }, { it.id }))
-                .chunked(pageSize)
-        }
+    private fun shopPages(player: Player, view: JobsView.Shop): List<List<ShopOffer>> {
+        val paid = shop?.paidVouchers(player.uniqueId).orEmpty().associateBy { it.presetId }
+        // Already-paid vouchers must remain collectable after a preset leaves the public catalog.
+        return boosters().values().mapNotNull { preset ->
+            val receipt = paid[preset.id]
+            when {
+                receipt != null -> ShopOffer(preset.copy(price = receipt.price, shopVisible = false), true, paid = true)
+                !preset.enabled || !preset.shopVisible || preset.price == null -> null
+                else -> ShopOffer(preset, shop?.canAfford(player.uniqueId, preset.price) == true)
+            }
+        }.sortedWith(compareBy({ it.paid }, { it.price.currency }, { it.preset.duration }, { it.price.amount }, { it.preset.id }))
+            .chunked(content(view, player).size)
     }
 
-    private fun offerValues(player: Player, preset: BoosterPreset): Map<String, Component> {
-        val price = requireNotNull(preset.price)
+    private fun offerValues(player: Player, offer: ShopOffer): Map<String, Component> {
+        val preset = offer.preset
+        val price = offer.price
+        val hint = when {
+            offer.paid -> "paid"
+            offer.affordable -> "available"
+            else -> "unavailable"
+        }
         return mapOf(
             "type" to locale.render("menu.shop.effect-${preset.type.token}", player),
             "jobs" to jobsLabel(preset.jobs, player),
             "multiplier" to text(Multipliers.format(preset.multiplierBasisPoints)),
             "duration" to text(locale.duration(preset.duration, player)),
-            "price" to text(price.amount.toPlainString()),
+            "price" to JobsShopLayout.price(offer),
             "currency" to shopCurrency(player, price.currency),
             "currency_name" to locale.render("menu.shop.name-${price.currency.name.lowercase()}", player),
-            "benefit" to locale.render(preset.item.nameKey, player),
+            "hint" to locale.render("menu.shop.$hint", player),
         )
     }
 
     private fun openShop(player: Player, view: JobsView.Shop, feedback: Component? = null) {
         val pages = shopPages(player, view)
         val content = content(view, player)
-        val current = view.copy(page = view.page.coerceIn(1, pages.size.coerceAtLeast(1)))
-        val offers = pages.getOrNull(current.page - 1).orEmpty()
-        val currency = offers.firstOrNull()?.price?.currency
-        val title = if (usesDialog(player) && currency != null) "menu.shop.title-${currency.name.lowercase()}" else "menu.shop.title"
-        val inventory = inventory(player, current, title)
-        offers.forEachIndexed { index, preset ->
-            val stack = if (usesDialog(player)) {
-                item(preset.item.material, player, "menu.shop.offer-name", "menu.shop.offer-lore", offerValues(player, preset))
-            } else vouchers.create(preset, player, shopPreview = true)
+        val page = view.page.coerceIn(1, pages.size.coerceAtLeast(1))
+        val offers = pages.getOrNull(page - 1).orEmpty()
+        val current = view.copy(page = page, offers = offers)
+        val inventory = inventory(player, current, "menu.shop.title")
+        offers.forEachIndexed { index, offer ->
+            val preset = offer.preset
+            val stack = when {
+                offer.paid -> item(preset.item.material, player, "menu.shop.claim", "menu.shop.offer-lore", offerValues(player, offer))
+                usesDialog(player) -> item(preset.item.material, player, "menu.shop.offer-name", "menu.shop.offer-lore", offerValues(player, offer))
+                else -> vouchers.create(preset, player, shopPreview = true, previewPrice = JobsShopLayout.price(offer))
+            }
             inventory.setItem(content[index], stack)
         }
         if (offers.isEmpty()) inventory.setItem(element(current, "empty"), item(settings().guiItems["empty"], player, "menu.shop.empty-name"))
         navigation(inventory, player, current, current.page, pages.size)
-        if (usesDialog(player)) {
-            if (feedback != null) inventory.setItem(element(current, "summary"), ItemStack(Material.PAPER).apply {
-                editMeta { it.displayName(feedback.decoration(TextDecoration.ITALIC, false)) }
-            })
-            fun switchCurrency(slot: String, index: Int, icon: GuiItemDefinition) {
-                val destination = pages.getOrNull(index)?.firstOrNull()?.price?.currency ?: return
-                if (destination == currency) return
-                inventory.setItem(element(current, slot), item(icon, player, "menu.shop.switch-${destination.name.lowercase()}", "menu.shop.switch-lore"))
-            }
-            switchCurrency("previous", current.page - 2, settings().guiItems.previous)
-            switchCurrency("next", current.page, settings().guiItems.next)
-        }
+        if (usesDialog(player) && feedback != null) inventory.setItem(element(current, "summary"), ItemStack(Material.PAPER).apply {
+            editMeta { it.displayName(feedback.decoration(TextDecoration.ITALIC, false)) }
+        })
         show(player, current, inventory)
     }
 
     private fun clickShop(player: Player, view: JobsView.Shop, slot: Int) {
-        val pages = shopPages(player, view)
-        val content = content(view, player)
-        val index = content.indexOf(slot)
+        val index = content(view, player).indexOf(slot)
         if (index >= 0) {
-            val preset = pages.getOrNull(view.page - 1)?.getOrNull(index) ?: return
-            open(player, JobsView.ShopConfirm(preset, view))
-            return
+            val offer = view.offers.getOrNull(index) ?: return
+            val preset = offer.preset
+            // A hidden recovery copy cannot reserve a new payment if the receipt has already closed.
+            if (offer.paid) return completePurchase(player, view, preset)
+            if (boosters().get(preset.id) != preset || shop?.canAfford(player.uniqueId, offer.price) != true) {
+                return openShop(player, view)
+            }
+            return open(player, JobsView.ShopConfirm(preset, view))
         }
         if (slot == element(view, "back")) open(player, view.back)
         else if (slot == element(view, "previous") && view.page > 1) open(player, view.copy(page = view.page - 1))
-        else if (slot == element(view, "next") && view.page < pages.size) open(player, view.copy(page = view.page + 1))
+        else if (slot == element(view, "next") && view.page < shopPages(player, view).size) open(player, view.copy(page = view.page + 1))
     }
 
     private fun openShopConfirm(player: Player, view: JobsView.ShopConfirm) {
@@ -1008,7 +1014,7 @@ class JobsMenu(
         if (preset == null || preset != view.preset) return open(player, view.back)
         val frame = inventory(player, view, "menu.shop.confirm-title")
         frame.setItem(element(view, "confirm"), item(settings().guiItems.confirm, player,
-            "menu.shop.confirm-name", "menu.shop.confirm-lore", offerValues(player, preset)))
+            "menu.shop.confirm-name", "menu.shop.confirm-lore", offerValues(player, ShopOffer(preset, true))))
         frame.setItem(element(view, "cancel"), item(settings().guiItems.cancel, player, "menu.shop.cancel-name", "menu.shop.cancel-lore"))
         show(player, view, frame)
     }
@@ -1024,6 +1030,10 @@ class JobsMenu(
             player.sendMessage(locale.render("message.shop-unavailable", player))
             return open(player, view.back)
         }
+        completePurchase(player, view.back, preset)
+    }
+
+    private fun completePurchase(player: Player, back: JobsView, preset: BoosterPreset) {
         if (!shopPurchases.add(player.uniqueId)) {
             player.sendMessage(locale.render("dialog.shop.processing", player))
             return
@@ -1055,7 +1065,7 @@ class JobsMenu(
             }.orEmpty())
             player.sendMessage(feedback)
             if (activeFrames[player.uniqueId] !== expected) return@whenCompleteSync
-            if (view.back is JobsView.Shop) openShop(player, view.back, feedback) else open(player, view.back)
+            if (back is JobsView.Shop) openShop(player, back, feedback) else open(player, back)
         }
     }
 
@@ -1160,7 +1170,7 @@ class JobsMenu(
             if (leftovers.isEmpty()) {
                 player.sendMessage(locale.render("message.booster-received", player, mapOf(
                     "amount" to text(1),
-                    "item" to locale.render(preset.item.nameKey, player),
+                    "item" to locale.presetName(preset, player),
                 )))
             } else player.sendMessage(locale.render("message.inventory-full", player))
             return

@@ -1,0 +1,389 @@
+{
+  "version": 1,
+  "title": "ArcEcoJobs · joint income and XP vouchers · 2026-12-24",
+  "participants": [
+    5,
+    10,
+    20
+  ],
+  "assumptions": [
+    "Source and rollout boundary: /arcjobs shop or job menu, player permission arcecojobs.use. Spawn shop on, Survival sales off, redemption on both. ArcEcoJobs 0.1.56, EcoJobs 2026.50, RedisEconomy 4.5.13 and matched live booster/config hashes on both servers before the change. Ledger v2 from one Spawn replica, all servers, 168h, limit 100, since 1797495601552 through 1798100401554. SQL ready, 407 shop attempts, 0 currency records, currencies empty. Income, concentration and unclassified share cannot be estimated from this window.",
+    "Old ALL ×1.5 for 15m/1h/3h coins or 3/7/14d tokens. Old XP ×2 for 30m/2h/4h coins or 3/7/14d tokens. Old MONEY ×1.5 for 30m/2h/4h coins or ×2 for 3/7/14d tokens. Prices below. New ALL ×1.25 for 1/7/30d coins, ×1.5 for 14/30/60d tokens. Same 14d terms kept. One signed transferable voucher per purchase. No cooldown, stacking extends identical terms only to 365d. A single voucher is capped at 60d instead of 30d. No automatic exchange, existing claims and old vouchers keep signed terms.",
+    "Sensitivity per active buyer, not a population forecast. Low/base/high are 5/10/20 fully funded eligible buyers with 60/300/600 qualifying lumberjack actions per hour at level 1/10/30 for 1/2/4 hours a day. Base output 300/3810/22440 coins or 30/300/1200 job XP before modifiers. No other profession at the same time. 65%/35% are assumed alternative wallet shares. Old coin extra covers the first hour at +50%, new all hours +25%. Token buyers cover all hours at +50% in both. Old additions = (0.65 × 1h + 0.35 × hours) × 0.5 × hourly rate. New additions = 0.3375 × daily base. Daily burn is amortised assuming uninterrupted use; first charges are the full listed prices.",
+    "Saving scenarios use 50% of unboosted job pay plus 50% of 1/2/3 confirmed vote credits of 1000 coins, saving 3/6/9 tokens separately per day. These vote counts are assumptions, not a guarantee or cap. Existing vote mint, baseline job pay and unrelated flows are outside the incremental supply boundary. Transfers, ranks and admin grants are not assumed as funding. XP is an independent non-cash unit. The same extra XP can raise later job level and income, to L50; see accompanying note.",
+    "EconomyShopGUI SELL and dependent autosell are recorded disabled in the inventory. No change or use of that income for savings in the target state. If active outside the measured scope, current extra sales, auto-sales and contracts are unchanged directly and unknown indirectly. Only eligible job income is boosted. Farm alternatives, premium stress, player-day payback, anti-replay, activation and follow-up checks in the adjacent note."
+  ],
+  "currencies": {
+    "vault": {
+      "minor_per_unit": 100,
+      "disposable_per_player_day": {
+        "before": [
+          650,
+          2905,
+          12720
+        ],
+        "after": [
+          650,
+          2905,
+          12720
+        ]
+      },
+      "flows": [
+        {
+          "id": "incremental_job_money",
+          "kind": "mint",
+          "source": "classic/plugins/EcoJobs/jobs/lumberjack.yml, ArcEcoJobs BoostService, JobsListener and boost placeholder",
+          "basis": "Eligible unboosted coins multiplied by only the extra fraction. Weighted incremental payout, excludes the unchanged base pay.",
+          "before": {
+            "enabled": true,
+            "amount_per_event": {
+              "value": "1",
+              "unit": "major"
+            },
+            "events_per_player_day": [
+              "150.00",
+              "1285.875",
+              "5750.250"
+            ]
+          },
+          "after": {
+            "enabled": true,
+            "amount_per_event": {
+              "value": "1",
+              "unit": "major"
+            },
+            "events_per_player_day": [
+              "101.2500",
+              "1285.8750",
+              "7573.5000"
+            ]
+          }
+        },
+        {
+          "id": "coin_voucher",
+          "kind": "burn",
+          "source": "ArcEcoJobs/boosters.yml and BoosterShopService",
+          "basis": "65% coin buyers, one workday each active day before, one 30-day pass per 30 days after. Amortised daily spending across the cohort.",
+          "before": {
+            "enabled": true,
+            "amount_per_event": {
+              "value": "3250",
+              "unit": "major"
+            },
+            "events_per_player_day": [
+              1,
+              1,
+              1
+            ]
+          },
+          "after": {
+            "enabled": true,
+            "amount_per_event": {
+              "value": "2600",
+              "unit": "major"
+            },
+            "events_per_player_day": [
+              1,
+              1,
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "tokens": {
+      "minor_per_unit": 100,
+      "disposable_per_player_day": {
+        "before": [
+          3,
+          6,
+          9
+        ],
+        "after": [
+          3,
+          6,
+          9
+        ]
+      },
+      "flows": [
+        {
+          "id": "token_voucher",
+          "kind": "burn",
+          "source": "ArcEcoJobs/boosters.yml and BoosterShopService",
+          "basis": "35% token buyers, 320 every 14 days before, 1140 every 60 days after. Amortised daily spending across the cohort.",
+          "before": {
+            "enabled": true,
+            "amount_per_event": {
+              "value": "8",
+              "unit": "major"
+            },
+            "events_per_player_day": [
+              1,
+              1,
+              1
+            ]
+          },
+          "after": {
+            "enabled": true,
+            "amount_per_event": {
+              "value": "6.65",
+              "unit": "major"
+            },
+            "events_per_player_day": [
+              1,
+              1,
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "job_xp": {
+      "minor_per_unit": 1,
+      "flows": [
+        {
+          "id": "incremental_job_xp",
+          "kind": "item",
+          "source": "classic/plugins/EcoJobs/jobs/lumberjack.yml, ArcEcoJobs BoostService, JobsListener and boost placeholder",
+          "basis": "0.5 XP per eligible event. Before and after use the same event mix as income.",
+          "before": {
+            "enabled": true,
+            "amount_per_event": {
+              "value": "1",
+              "unit": "major"
+            },
+            "events_per_player_day": [
+              "15.00",
+              "101.250",
+              "307.500"
+            ]
+          },
+          "after": {
+            "enabled": true,
+            "amount_per_event": {
+              "value": "1",
+              "unit": "major"
+            },
+            "events_per_player_day": [
+              "10.1250",
+              "101.2500",
+              "405.0000"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "prices": [
+    {
+      "id": "brief-shift",
+      "currency": "vault",
+      "before": {
+        "value": "1500",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "workday",
+      "currency": "vault",
+      "before": {
+        "value": "5000",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "long-shift",
+      "currency": "vault",
+      "before": {
+        "value": "12000",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "focused-xp",
+      "currency": "vault",
+      "before": {
+        "value": "2000",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "mastery-shift",
+      "currency": "vault",
+      "before": {
+        "value": "6500",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "mastery-marathon",
+      "currency": "vault",
+      "before": {
+        "value": "11000",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "quick-profit",
+      "currency": "vault",
+      "before": {
+        "value": "1000",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "profit-shift",
+      "currency": "vault",
+      "before": {
+        "value": "3500",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "profit-marathon",
+      "currency": "vault",
+      "before": {
+        "value": "6500",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "all-15-3d",
+      "currency": "tokens",
+      "before": {
+        "value": "90",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "all-15-7d",
+      "currency": "tokens",
+      "before": {
+        "value": "180",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "all-15-14d",
+      "currency": "tokens",
+      "before": {
+        "value": "320",
+        "unit": "major"
+      },
+      "after": {
+        "value": "320",
+        "unit": "major"
+      }
+    },
+    {
+      "id": "xp-20-3d",
+      "currency": "tokens",
+      "before": {
+        "value": "130",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "xp-20-7d",
+      "currency": "tokens",
+      "before": {
+        "value": "260",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "xp-20-14d",
+      "currency": "tokens",
+      "before": {
+        "value": "480",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "money-20-3d",
+      "currency": "tokens",
+      "before": {
+        "value": "110",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "money-20-7d",
+      "currency": "tokens",
+      "before": {
+        "value": "220",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "money-20-14d",
+      "currency": "tokens",
+      "before": {
+        "value": "400",
+        "unit": "major"
+      },
+      "after": null
+    },
+    {
+      "id": "all-125-1d",
+      "currency": "vault",
+      "before": null,
+      "after": {
+        "value": "5000",
+        "unit": "major"
+      }
+    },
+    {
+      "id": "all-125-7d",
+      "currency": "vault",
+      "before": null,
+      "after": {
+        "value": "30000",
+        "unit": "major"
+      }
+    },
+    {
+      "id": "all-125-30d",
+      "currency": "vault",
+      "before": null,
+      "after": {
+        "value": "120000",
+        "unit": "major"
+      }
+    },
+    {
+      "id": "all-15-30d",
+      "currency": "tokens",
+      "before": null,
+      "after": {
+        "value": "630",
+        "unit": "major"
+      }
+    },
+    {
+      "id": "all-15-60d",
+      "currency": "tokens",
+      "before": null,
+      "after": {
+        "value": "1140",
+        "unit": "major"
+      }
+    }
+  ]
+}

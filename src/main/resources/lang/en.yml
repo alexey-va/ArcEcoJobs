@@ -148,7 +148,7 @@ menu:
     currency-tokens: '<white></white>'
     price: '<#8c8c8c>• <#b8b8b8>Price: <#edbf70><price><currency>'
     confirm-title: '<#20252b>Confirm purchase'
-    confirm-name: '<#9bd48d>Buy voucher for <price><currency>'
+    confirm-name: '<#9bd48d>Buy for <price><currency>'
     cancel-name: '<#b8b8b8>Back'
     cancel-lore:
       - ''
@@ -157,33 +157,37 @@ menu:
       - '<#8c8c8c>[<#8ec8f4>▶<#8c8c8c>] <#8ec8f4>Left-click <#b8b8b8>— go back'
     confirm-lore:
       - ''
-      - '<#f4d87a><type> <#9bd48d><multiplier>  <#e8dfd2>·  <duration>'
-      - '<#c4abff><jobs>'
+      - '<#9bd48d><type> <multiplier> <#e8dfd2>· <duration>'
+      - '<#e8dfd2><jobs>'
       - ''
-      - '<#b8b8b8>Total <#f4d87a><price><currency> <#b8b8b8>(<currency_name>)'
+      - '<#e8dfd2>Total <price><currency> <#aaa49a>(<currency_name>)'
       - ''
-      - '<#b8b8b8>You will receive <#f4d87a>one voucher<#b8b8b8> in your inventory.'
-      - '<#b8b8b8>To start the timer, <#9bd48d>right-click with the voucher in hand<#b8b8b8>.'
-      - '<#b8b8b8>Once activated, time runs even while offline.'
+      - '<#e8dfd2>To start, <#9bd48d>right-click with the voucher in hand<#e8dfd2>.'
+      - '<#e8dfd2>Time runs while offline too.'
       - ''
       - '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>LMB <#b8b8b8>— buy'
-    title-money: '<#20252b>Boost shop · Coins'
-    title-tokens: '<#20252b>Boost shop · Tokens'
+    section-money: '<#fff2df>Coins'
+    section-paid: '<#fff2df>Paid vouchers'
+    section-tokens: '<#fff2df>Tokens'
     name-money: 'coins'
-    name-tokens: 'premium tokens'
-    switch-money: '<#92bed8>Pay with coins'
-    switch-tokens: '<#92bed8>Pay with tokens'
-    switch-lore: '<#e8dfd2>Show vouchers priced in the other currency.'
-    effect-all: 'Income and XP'
+    name-tokens: 'tokens'
+    effect-all: 'Boost'
     effect-xp: 'XP'
     effect-money: 'Income'
+    day: '<days> day'
+    few-days: '<days> days'
+    days: '<days> days'
     empty-name: '<#e8dfd2>There are no vouchers on sale right now.'
-    offer-name: '<white><type> <#9bd48d><multiplier> <#e8dfd2>· <duration> · <#f4d87a><price><currency>'
+    offer-name: '<white><type> <multiplier> · <duration> · <price><currency>'
     offer-lore:
-      - '<#c4abff><jobs>'
-      - '<#e8dfd2>Currency — <#f4d87a><currency_name>'
-      - ''
-      - '<#e8dfd2>Review the purchase before paying.'
+      - '<#9bd48d><type> <multiplier> <#e8dfd2>· <duration>'
+      - '<#e8dfd2><jobs>'
+      - '<#e8dfd2>Price <price><currency>'
+      - '<hint>'
+    unavailable: '<#ff6b61>Insufficient funds'
+    available: '<#92bed8>Review purchase'
+    claim: '<#9bd48d>Collect voucher'
+    paid: '<#9bd48d>Already paid'
 
   catalog:
     title: '<#20252b>Job catalog'
@@ -499,6 +503,18 @@ menu:
     preset-action-disabled: '<#8c8c8c>Issuing is disabled in configuration'
 
 booster:
+  combined:
+    name: '<#9bd48d><b>Boost <multiplier></b> <#fff2df>· <duration>'
+    lore:
+      - ''
+      - '<#9bd48d><multiplier> <#e8dfd2>· <type>'
+      - '<#c4abff><jobs>'
+      - '<price>'
+      - ''
+      - '<#e8dfd2>You can trade this voucher before activation.'
+      - '<#e8dfd2>Time runs while offline too.'
+      - ''
+      - '<action>'
   activate-action: <#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>Right-click <#b8b8b8>— activate
   money-badge: <#b8b8b8>Standard voucher
 
@@ -563,7 +579,7 @@ booster:
 
 dialog:
   shop:
-    description: '<#e8dfd2>Pick a voucher and <#f4d87a>review its price<#e8dfd2> before paying.<newline>The boost starts when you <#9bd48d>right-click the voucher<#e8dfd2>.'
+    description: '<#e8dfd2>Boosts increase <#9bd48d>income and XP<#e8dfd2> from work.<newline>Vote for the server with <#92bed8>/vote<#e8dfd2> to earn tokens.'
     processing: '<#e8dfd2>Checking the payment. Watch chat for the result.'
 
   shop-confirm:

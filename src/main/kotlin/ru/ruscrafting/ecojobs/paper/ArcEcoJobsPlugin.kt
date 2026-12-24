@@ -8,6 +8,7 @@ import ru.arc.core.BukkitTaskScheduler
 import ru.arc.core.BoundedAsyncExecutor
 import ru.arc.core.BudgetedTaskQueue
 import ru.arc.core.whenCompleteSync
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import ru.arc.core.ScheduledTask
 import ru.arc.observability.RuntimeHealthContribution
@@ -91,6 +92,10 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
         stopRuntime()
         mapOf("storage" to shutdownDrain)
     }
+
+    /** ArcFarms reads the loaded LP user on the server thread. No storage access or plugin types cross this boundary. */
+    fun jobBoosts(playerId: UUID, jobId: String): LongArray? =
+        if (initialized) boosts.jobBoosts(playerId, jobId) else null
 
     override fun onEnable() {
         hotload.beginGeneration()

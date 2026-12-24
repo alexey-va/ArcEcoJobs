@@ -23,11 +23,19 @@ internal object JobsShopLayout {
         offer.price.amount.toPlainString(), TextColor.color(if (offer.affordable) 0xf4d87a else 0xff6b61),
     )
 
+    private val ShopOffer.section get() = if (paid) null else price.currency
+
+    // A partial section may end a native grid, but cannot precede a full-width header.
+    fun columns(offers: List<ShopOffer>): Int {
+        val sizes = offers.groupingBy { it.section }.eachCount().values.toList()
+        return if (sizes.dropLast(1).all { it % 3 == 0 }) 3 else 1
+    }
+
     fun buttons(
-        player: Player, locale: JobsLocale, offers: List<ShopOffer>, controls: List<PaperDialogButton>,
+        player: Player, locale: JobsLocale, offers: List<ShopOffer>, controls: List<PaperDialogButton>, columns: Int,
     ): List<PaperDialogButton> = buildList {
         val byId = controls.associateBy { it.id.value }
-        offers.withIndex().groupBy { if (it.value.paid) null else it.value.price.currency }.forEach { (currency, entries) ->
+        offers.withIndex().groupBy { it.value.section }.forEach { (currency, entries) ->
             val key = currency?.name?.lowercase() ?: "paid"
             val glyph = if (currency == null) Component.text("✔", NamedTextColor.WHITE)
                 else locale.render("menu.shop.currency-$key", player)
@@ -39,7 +47,8 @@ internal object JobsShopLayout {
             if (uniform) title = title.append(Component.text(" · "))
                 .append(locale.render("menu.shop.effect-${preset.type.token}", player))
                 .append(Component.text(" ${Multipliers.format(preset.multiplierBasisPoints)}", NamedTextColor.WHITE))
-            addAll(header(key, currency == ShopCurrency.MONEY, title, glyph))
+            val ribbon = header(key, currency == ShopCurrency.MONEY, title, glyph)
+            if (columns == 1) add(ribbon[1]) else addAll(ribbon)
             entries.forEach { (index, offer) ->
                 val control = byId.getValue("content_$index")
                 val term = locale.shopDuration(offer.preset.duration, player)
@@ -50,9 +59,6 @@ internal object JobsShopLayout {
                 }
                 add(control.copy(label = label))
             }
-            while (size % 3 != 0) add(PaperDialogButton.decoration(
-                PaperDialogActionId.of("fill_${key}_$size"), Component.empty(), WIDTH,
-            ))
         }
     }
 

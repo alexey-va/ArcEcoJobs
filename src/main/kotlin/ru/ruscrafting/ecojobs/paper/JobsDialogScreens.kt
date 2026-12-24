@@ -55,13 +55,15 @@ internal object JobsDialogScreens {
         }
         val columns = when {
             detailSlot != null -> 1
-            careers.isNotEmpty() || view is JobsView.Shop -> 3
+            view is JobsView.Shop -> JobsShopLayout.columns(view.offers)
+            careers.isNotEmpty() -> 3
             view is JobsView.EarningsHours -> 4
             else -> 2
         }
-        val buttonWidth = when (columns) {
-            4 -> 102
-            3 -> if (view is JobsView.Shop) JobsShopLayout.WIDTH else 164
+        val buttonWidth = when {
+            view is JobsView.Shop -> JobsShopLayout.WIDTH
+            columns == 4 -> 102
+            columns == 3 -> 164
             else -> 230
         }
         data class Row(val id: String, val slot: Int, val item: ItemStack, val actionable: Boolean)
@@ -240,7 +242,7 @@ internal object JobsDialogScreens {
                 } else buttons += control
             }
         }
-        val actions = if (view is JobsView.Shop) JobsShopLayout.buttons(player, locale, view.offers, buttons) else buttons
+        val actions = if (view is JobsView.Shop) JobsShopLayout.buttons(player, locale, view.offers, buttons, columns) else buttons
         return PaperDialogNavigation.bottom(
             screen(frame.title, body, actions, requireNotNull(back) { "Jobs dialog requires a parent action" }),
             previous,

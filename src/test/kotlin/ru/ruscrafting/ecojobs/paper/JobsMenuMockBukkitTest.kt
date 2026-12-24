@@ -522,11 +522,21 @@ class JobsMenuMockBukkitTest : StringSpec({
                 }
                 every { shop.paidVouchers(buyerId) } returns listOf(paid)
                 h.menu.openShop(h.player)
+                screens.last().columns shouldBe 3
+                screens.last().buttons.size shouldBe 16
                 val claim = screens.last().buttons.single { it.id.value == "content_6" }
                 plain(claim.label).contains("Забрать талон") shouldBe true
                 plain(claim.tooltip).contains("Уже оплачено") shouldBe true
                 click("content_6")
                 verify(exactly = 1) { shop.buy(buyerId, match { it.id == "profit-shift" && !it.shopVisible }, any()) }
+
+                every { shop.paidVouchers(buyerId) } returns emptyList()
+                every { h.boosters.values() } returns registry.values().filterNot { it.id == original.id }
+                h.menu.openShop(h.player)
+                screens.last().columns shouldBe 1
+                screens.last().buttons.map { it.id.value } shouldBe listOf(
+                    "section_money_1", "content_0", "content_1", "section_tokens_1", "content_2", "content_3", "content_4",
+                )
             }
         }
     }

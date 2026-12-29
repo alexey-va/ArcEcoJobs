@@ -97,7 +97,10 @@ class VoucherService(
                     ))
                 }
                 val action = locale.render(if (shopPreview) "menu.shop.action" else "booster.activate-action", audience)
+                val effect = if (payload.isMastery) "mastery" else payload.type.token
                 meta.lore(locale.lines(preset.item.loreKey, audience, values, blocks = mapOf(
+                    "effect" to listOf(locale.render("booster.effect-$effect", audience, values)),
+                    "scope" to if ("all" in payload.jobs) emptyList() else listOf(locale.render("booster.scope", audience, values)),
                     "tier" to listOfNotNull(tierBadge),
                     "price" to listOfNotNull(price),
                     "action" to listOf(action),
@@ -177,9 +180,10 @@ class VoucherService(
     }
 
     fun displayValues(payload: VoucherPayload, audience: Player): Map<String, Component> = mapOf(
-        "type" to locale.type(payload.type, audience),
+        "type" to locale.type(payload.type, audience, payload.isMastery),
         "multiplier" to locale.text(Multipliers.format(payload.multiplierBasisPoints)),
-        "duration" to locale.text(locale.duration(Duration.ofSeconds(payload.durationSeconds), audience)),
+        "factor" to locale.text(Multipliers.number(payload.multiplierBasisPoints)),
+        "duration" to locale.voucherDuration(Duration.ofSeconds(payload.durationSeconds), audience),
         "jobs" to if ("all" in payload.jobs) locale.allJobs(audience) else jobNames(payload.jobs),
     )
 

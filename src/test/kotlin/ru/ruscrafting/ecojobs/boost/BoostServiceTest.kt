@@ -155,17 +155,15 @@ private fun runBoostServiceScenario(paper: MockBukkitTestRuntime) =
             requireMoneyPlaceholder = true,
             guiItems = GuiItems.vanilla(),
         )
-        val createdNodes = mutableMapOf<String, PermissionNode>()
         val nodeFactory = BoostNodeFactory { permissionKey, expiry ->
-            createdNodes.getOrPut(permissionKey) {
-                mockk<PermissionNode> {
-                    every { key } returns permissionKey
-                    every { permission } returns permissionKey
-                    every { value } returns true
-                    every { hasExpiry() } returns (expiry != null)
-                    every { hasExpired() } returns false
-                    every { getExpiry() } returns expiry
-                }
+            mockk<PermissionNode> {
+                every { key } returns permissionKey
+                every { permission } returns permissionKey
+                every { contexts.isEmpty } returns true
+                every { value } returns true
+                every { hasExpiry() } returns (expiry != null)
+                every { hasExpired() } returns (expiry != null && expiry <= Instant.now())
+                every { getExpiry() } returns expiry
             }
         }
         val ledger = TestVoucherLedger()
@@ -367,4 +365,57 @@ private fun runBoostServiceScenario(paper: MockBukkitTestRuntime) =
         (failedRevokeCause is IllegalStateException) shouldBe true
         stored.keys.toSet() shouldBe beforeFailedSave
         verify(exactly = 8) { users.saveUser(user) }
+
+        stored.clear()
+        every { users.saveUser(user) } returns CompletableFuture.completedFuture(null)
+        val mastery = payload.copy(
+            presetId = "xp-20-3d", voucherId = UUID.randomUUID(), type = BoostType.XP,
+            multiplierBasisPoints = 200, durationSeconds = Duration.ofDays(3).seconds, jobs = setOf("all"),
+        )
+        fun redeemMastery(item: VoucherPayload, expected: GrantResult) {
+            val outcomes = mutableListOf<GrantResult>()
+            service.redeem(item, player, outcomes::add)
+            paper.performTicks(2)
+            outcomes shouldBe listOf(expected)
+        }
+        fun checkMastery(id: UUID): Instant {
+            val job = BoostNodeCodec.encode(BoostType.XP, 200, "all", id)
+            val deadline = requireNotNull(stored.getValue(job).expiry)
+            stored.getValue("arcecojobs.mastery.skillxp").expiry shouldBe deadline
+            stored.values.count { it.hasExpiry() } shouldBe 2
+            service.active(player).single().isMastery shouldBe true
+            service.jobBoosts(player.uniqueId, "miner")!!.toList() shouldBe listOf(100L, 200L, 0L, deadline.toEpochMilli())
+            return deadline
+        }
+        // LuckPerms can still hold an expired node until its next cleanup pass.
+        val expiredKey = BoostNodeCodec.MASTERY_PERMISSION
+        stored[expiredKey] = nodeFactory.create(expiredKey, Instant.now().minusSeconds(1))
+        service.invalidate(player.uniqueId)
+        redeemMastery(mastery, GrantResult.GRANTED)
+        val initial = checkMastery(mastery.voucherId)
+        redeemMastery(mastery, GrantResult.ALREADY_USED)
+        redeemMastery(mastery.copy(presetId = "focused-xp", voucherId = UUID.randomUUID()), GrantResult.EFFECT_CONFLICT)
+        checkMastery(mastery.voucherId) shouldBe initial
+
+        val extension = mastery.copy(presetId = "xp-20-7d", durationSeconds = Duration.ofDays(7).seconds, voucherId = UUID.randomUUID())
+        every { users.saveUser(user) } returns CompletableFuture.failedFuture(IllegalStateException("save failed"))
+        redeemMastery(extension, GrantResult.FAILED)
+        checkMastery(mastery.voucherId) shouldBe initial
+        every { users.saveUser(user) } returns CompletableFuture.completedFuture(null)
+        redeemMastery(extension, GrantResult.GRANTED)
+        val extended = checkMastery(extension.voucherId)
+        Duration.between(initial, extended).seconds shouldBe Duration.ofDays(7).seconds
+
+        service.revoke(player.uniqueId, extension.voucherId.toString()) { count, error ->
+            revoked = count
+            revokeFailure = error
+        }
+        paper.performTicks(2)
+        revoked shouldBe 1
+        revokeFailure shouldBe null
+        stored.keys shouldBe setOf(BoostNodeCodec.used(mastery.voucherId), BoostNodeCodec.used(extension.voucherId))
+        service.active(player) shouldBe emptyList()
+        redeemMastery(mastery.copy(presetId = "focused-xp", voucherId = UUID.randomUUID()), GrantResult.GRANTED)
+        stored.containsKey(BoostNodeCodec.MASTERY_PERMISSION) shouldBe false
+        service.active(player).single().isMastery shouldBe false
     }

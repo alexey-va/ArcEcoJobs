@@ -224,9 +224,17 @@ the plugin's signed fields.
 A signed voucher activates on right-click in air or on a block. ArcEcoJobs also
 cancels vanilla item consumption and projectile launch as a compatibility
 fallback for previously issued bottle-shaped vouchers. Matching boosts (same
-type, multiplier, and job scope) add their remaining durations and are saved as
+type, multiplier, job scope and skill effect) add their remaining durations and are saved as
 one LuckPerms instance. A different type or effect is rejected without spending
 the voucher. `boosts.maximum-stacked-duration` bounds the accumulated duration.
+
+The three Constellation of Mastery vouchers (`xp-20-3d`, `xp-20-7d`, `xp-20-14d`)
+with global 2× job XP also give 2× gameplay skill XP. Adapt must register
+`arcecojobs.mastery.skillxp` with a 2.0 multiplier and stacking disabled.
+Both temporary permissions share the same expiry, LuckPerms save and revocation.
+Never assign the skill node to a group. Existing signed items keep their original
+identity. Previously active job boosts have no preset information and finish
+with their original job-only effect.
 
 ## Leaderboard consistency
 

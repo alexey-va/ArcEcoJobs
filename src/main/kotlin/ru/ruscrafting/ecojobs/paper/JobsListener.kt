@@ -23,6 +23,7 @@ import ru.ruscrafting.ecojobs.boost.VoucherInspection
 import ru.ruscrafting.ecojobs.boost.VoucherService
 import ru.ruscrafting.ecojobs.config.AddonSettings
 import ru.ruscrafting.ecojobs.config.JobsLocale
+import ru.ruscrafting.ecojobs.domain.BoostNodeCodec
 import ru.ruscrafting.ecojobs.domain.BoostType
 import ru.ruscrafting.ecojobs.domain.DurationParser
 import ru.ruscrafting.ecojobs.domain.Multipliers
@@ -144,6 +145,13 @@ class JobsListener(
             is VoucherInspection.Valid -> Unit
         }
         val payload = inspection.payload
+        if (payload.isMastery) {
+            val plugins = player.server.pluginManager
+            if (!plugins.isPluginEnabled("Adapt") || plugins.getPermission(BoostNodeCodec.MASTERY_PERMISSION) == null) {
+                player.sendMessage(locale.render("message.shop-unavailable", player))
+                return
+            }
+        }
         if (pending.putIfAbsent(player.uniqueId, payload.voucherId) != null) {
             player.sendMessage(locale.render("message.booster-busy", player))
             return
@@ -156,8 +164,9 @@ class JobsListener(
                     vouchers.remove(player, payload.voucherId)
                     val totalRemaining = requireNotNull(outcome.remaining) { "Granted voucher has no remaining duration" }
                     val values = vouchers.displayValues(payload, player) +
-                        ("duration" to locale.text(locale.duration(totalRemaining, player)))
-                    player.sendMessage(locale.render("message.booster-redeemed", player, values))
+                        ("duration" to locale.voucherDuration(totalRemaining, player))
+                    val message = if (payload.isMastery) "message.mastery-redeemed" else "message.booster-redeemed"
+                    player.sendMessage(locale.render(message, player, values))
                 }
                 GrantResult.ALREADY_USED -> {
                     vouchers.remove(player, payload.voucherId)

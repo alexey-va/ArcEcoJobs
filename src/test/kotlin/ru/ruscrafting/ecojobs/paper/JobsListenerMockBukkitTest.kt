@@ -129,6 +129,43 @@ class JobsListenerMockBukkitTest : StringSpec({
         }
     }
 
+    "mastery only starts with the registered skill bonus and confirms both effects after redemption" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val plugin = paper.createSimplePlugin("ArcEcoJobsMasteryTest")
+            val player = paper.addPlayer("MasteryQA")
+            player.addAttachment(plugin, "arcecojobs.booster.use", true)
+            val payload = VoucherPayload(
+                "xp-20-3d", UUID.randomUUID(), BoostType.XP, 200, Duration.ofDays(3).seconds,
+                setOf("all"), Instant.now().epochSecond,
+            )
+            val item = signedVoucher(plugin, payload, ByteArray(32) { it.toByte() })
+            val vouchers = mockk<VoucherService>(relaxed = true) {
+                every { inspect(any()) } returns VoucherInspection.Valid(payload)
+                every { displayValues(payload, player) } returns emptyMap()
+            }
+            val boosts = mockk<BoostService> {
+                every { redeemDetailed(payload, player, any()) } answers {
+                    thirdArg<(GrantOutcome) -> Unit>()(GrantOutcome(GrantResult.GRANTED, Duration.ofDays(3)))
+                }
+            }
+            val locale = mockk<JobsLocale> {
+                every { render(any(), player, any()) } answers { Component.text(firstArg<String>()) }
+                every { voucherDuration(Duration.ofDays(3), player) } returns Component.text("3 дня")
+            }
+            val listener = JobsListener({ mockk() }, locale, mockk(), boosts, vouchers)
+            listener.onVoucherUse(voucherClick(player, item))
+            paper.createSimplePlugin("Adapt")
+            listener.onVoucherUse(voucherClick(player, item))
+            verify(exactly = 0) { boosts.redeemDetailed(any(), any(), any()) }
+            verify(exactly = 0) { vouchers.remove(any(), any()) }
+            paper.server.pluginManager.addPermission(org.bukkit.permissions.Permission("arcecojobs.mastery.skillxp"))
+            listener.onVoucherUse(voucherClick(player, item))
+            verify(exactly = 1) { boosts.redeemDetailed(payload, player, any()) }
+            verify(exactly = 1) { vouchers.remove(player, payload.voucherId) }
+            verify { locale.render("message.mastery-redeemed", player, match { it["duration"] == Component.text("3 дня") }) }
+        }
+    }
+
     "pre-cancelled voucher clicks wait for durable redemption and report the stacked duration" {
         MockBukkitTestRuntime.open().use { paper ->
             requireSupportedMockBukkit {
@@ -159,7 +196,7 @@ class JobsListenerMockBukkitTest : StringSpec({
                     }
                 }
                 val locale = mockk<JobsLocale> {
-                    every { duration(any(), player) } answers { "${firstArg<Duration>().toMinutes()}m" }
+                    every { voucherDuration(any(), player) } answers { Component.text("${firstArg<Duration>().toMinutes()}m") }
                     every { text(any()) } answers { Component.text(firstArg<Any?>()?.toString().orEmpty()) }
                     every { type(any(), player) } returns Component.text("опыт")
                     every { render(any(), player, any()) } returns Component.empty()

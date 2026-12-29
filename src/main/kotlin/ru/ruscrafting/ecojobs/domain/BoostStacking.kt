@@ -32,7 +32,8 @@ object BoostStacking {
 
         val normalizedJobs = payload.jobs.map(String::lowercase).toSet()
         val incompatible = current.filter {
-            it.multiplierBasisPoints != payload.multiplierBasisPoints ||
+            it.isMastery != payload.isMastery ||
+                it.multiplierBasisPoints != payload.multiplierBasisPoints ||
                 it.jobs.map(String::lowercase).toSet() != normalizedJobs
         }
         if (incompatible.isNotEmpty()) {

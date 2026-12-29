@@ -957,7 +957,7 @@ class JobsMenu(
             else -> "unavailable"
         }
         return mapOf(
-            "type" to locale.render("menu.shop.effect-${preset.type.token}", player),
+            "type" to locale.render(if (preset.isMastery) "common.type-mastery" else "menu.shop.effect-${preset.type.token}", player),
             "jobs" to jobsLabel(preset.jobs, player),
             "multiplier" to text(Multipliers.format(preset.multiplierBasisPoints)),
             "duration" to text(locale.duration(preset.duration, player)),
@@ -1136,7 +1136,7 @@ class JobsMenu(
             val preview = vouchers.create(preset, player)
             preview.editMeta { meta ->
                 meta.lore(locale.lines("menu.admin.preset-lore", player, mapOf(
-                    "type" to locale.type(preset.type, player),
+                    "type" to locale.type(preset.type, player, preset.isMastery),
                     "multiplier" to text(Multipliers.format(preset.multiplierBasisPoints)),
                     "duration" to text(locale.duration(preset.duration, player)),
                     "jobs" to jobsLabel(preset.jobs, player),
@@ -1571,8 +1571,8 @@ class JobsMenu(
         if (usesDialog(player)) "dialog.boosts.scope" else "menu.boosts.entry-lore",
         mapOf(
             "multiplier" to text(Multipliers.format(boost.multiplierBasisPoints)),
-            "type" to locale.type(boost.type, player),
-            "effect" to locale.render("menu.shop.effect-${boost.type.token}", player),
+            "type" to locale.type(boost.type, player, boost.isMastery),
+            "effect" to locale.render(if (boost.isMastery) "common.type-mastery" else "menu.shop.effect-${boost.type.token}", player),
             "jobs" to jobsLabel(boost.jobs, player),
             "duration" to text(locale.duration(Duration.between(Instant.now(), boost.expiresAt).coerceAtLeast(Duration.ZERO), player)),
             "instance" to text(boost.instanceId.toString().take(8)),

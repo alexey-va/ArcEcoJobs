@@ -25,6 +25,7 @@ import ru.ruscrafting.ecojobs.domain.BoostStacking
 import ru.ruscrafting.ecojobs.domain.BoostType
 import ru.ruscrafting.ecojobs.domain.Multipliers
 import ru.ruscrafting.ecojobs.domain.VoucherPayload
+import ru.ruscrafting.ecojobs.domain.hasMasteryTerms
 import java.time.Duration
 import java.time.Instant
 import java.util.ArrayDeque
@@ -93,11 +94,17 @@ class BoostService internal constructor(
 
     fun active(uuid: UUID): List<BoostInstance> {
         val now = System.currentTimeMillis()
-        cache[uuid]?.takeIf { it.validUntilMillis >= now }?.let { return it.boosts }
+        cache[uuid]?.takeIf { it.validUntilMillis > now }?.let { return it.boosts }
         val user = luckPerms.userManager.getUser(uuid) ?: return emptyList()
         return decode(user).also {
-            cache[uuid] = CacheEntry(now + settings().boostCacheMillis, it)
+            cache[uuid] = cacheEntry(it, now)
         }
+    }
+
+    private fun cacheEntry(boosts: List<BoostInstance>, now: Long): CacheEntry {
+        val deadline = now + settings().boostCacheMillis
+        // Decoded boosts are sorted by expiry. Never keep job XP after the skill permission expires.
+        return CacheEntry(minOf(deadline, boosts.firstOrNull()?.expiresAt?.toEpochMilli() ?: deadline), boosts)
     }
 
     /** Money and XP in hundredths, then both absolute expiry times in epoch milliseconds. */
@@ -264,9 +271,7 @@ class BoostService internal constructor(
                     rejectBeforeMutation(claim, decision.outcome(), callback)
                     return@whenComplete
                 }
-                val replacedNodes = user.getNodes(NodeType.PERMISSION).filter { permission ->
-                    BoostNodeCodec.decode(permission.permission)?.instanceId in decision.replacedInstanceIds
-                }
+                val replacedNodes = nodesForInstances(user, decision.replacedInstanceIds, replaceMastery = payload.isMastery)
                 val created = runCatching {
                     val expiry = now.plus(decision.totalRemaining)
                     val marker = nodeFactory.create(usedKey, null)
@@ -276,7 +281,9 @@ class BoostService internal constructor(
                             expiry,
                         )
                     }
-                    marker to boostNodes
+                    marker to if (payload.isMastery) {
+                        boostNodes + nodeFactory.create(BoostNodeCodec.MASTERY_PERMISSION, expiry)
+                    } else boostNodes
                 }.getOrElse {
                     logFailure("Could not create LuckPerms nodes for voucher ${payload.voucherId}", it)
                     failBeforeMutation(claim, callback)
@@ -407,7 +414,7 @@ class BoostService internal constructor(
                 onMain { callback(null, failure ?: IllegalStateException("LuckPerms user was unavailable")) }
             } else {
                 val boosts = decode(user)
-                cache[uuid] = CacheEntry(System.currentTimeMillis() + settings().boostCacheMillis, boosts)
+                cache[uuid] = cacheEntry(boosts, System.currentTimeMillis())
                 onMain { callback(boosts, null) }
             }
         }
@@ -432,21 +439,26 @@ class BoostService internal constructor(
                 return@whenComplete
             }
             val normalized = selector.lowercase()
-            val byInstance = user.getNodes(NodeType.PERMISSION).mapNotNull { permission ->
-                val decoded = BoostNodeCodec.decode(permission.permission) ?: return@mapNotNull null
-                decoded.instanceId to permission
-            }.groupBy({ it.first }, { it.second })
+            val ids = user.getNodes(NodeType.PERMISSION)
+                .mapNotNullTo(linkedSetOf()) { BoostNodeCodec.decode(it.permission)?.instanceId }
             val selectedIds = when {
-                normalized == "all" -> byInstance.keys
+                normalized == "all" -> ids
                 !INSTANCE_SELECTOR.matches(normalized) -> emptySet()
-                else -> byInstance.keys.filter { it.toString().startsWith(normalized) }.takeIf { it.size == 1 }?.toSet().orEmpty()
+                else -> ids.singleOrNull { it.toString().startsWith(normalized) }?.let(::setOf).orEmpty()
             }
-            val nodes = selectedIds.flatMap { byInstance.getValue(it) }
-            val removed = nodes.filter { user.data().remove(it).wasSuccessful() }
-            val instanceCount = removed.mapNotNull { BoostNodeCodec.decode(it.permission)?.instanceId }.distinct().size
-            if (removed.isEmpty()) {
+            val nodes = nodesForInstances(user, selectedIds)
+            if (nodes.isEmpty()) {
                 onMain { callback(0, null) }
                 return@whenComplete
+            }
+            val removed = mutableListOf<Node>()
+            for (node in nodes) {
+                if (!user.data().remove(node).wasSuccessful()) {
+                    restore(user, removed)
+                    onMain { callback(null, IllegalStateException("Could not remove complete boost")) }
+                    return@whenComplete
+                }
+                removed += node
             }
             val save = runCatching { luckPerms.userManager.saveUser(user) }.getOrElse { failure ->
                 restore(user, removed)
@@ -459,7 +471,7 @@ class BoostService internal constructor(
                 } else {
                     restore(user, removed)
                 }
-                onMain { callback(instanceCount.takeIf { saveFailure == null }, saveFailure) }
+                onMain { callback(selectedIds.size.takeIf { saveFailure == null }, saveFailure) }
             }
         }
     }
@@ -505,9 +517,7 @@ class BoostService internal constructor(
                 onMain { callback(decision.outcome()) }
                 return@whenComplete
             }
-            val replacedNodes = user.getNodes(NodeType.PERMISSION).filter { permission ->
-                BoostNodeCodec.decode(permission.permission)?.instanceId in decision.replacedInstanceIds
-            }
+            val replacedNodes = nodesForInstances(user, decision.replacedInstanceIds)
             val boostNodes = runCatching {
                 val expiry = now.plus(decision.totalRemaining)
                 payload.jobs.map { scope ->
@@ -607,19 +617,40 @@ class BoostService internal constructor(
         BoostApplicationDecision.LimitExceeded -> GrantOutcome(GrantResult.STACK_LIMIT)
     }
 
+    // The skill permission is a companion of one XP instance, never a separate grant.
+    private fun nodesForInstances(user: User, ids: Set<UUID>, replaceMastery: Boolean = false): List<Node> {
+        if (ids.isEmpty() && !replaceMastery) return emptyList()
+        val permissions = user.getNodes(NodeType.PERMISSION)
+        val selected = permissions.filter { BoostNodeCodec.decode(it.permission)?.instanceId in ids }
+        val mastery = permissions.firstOrNull {
+            it.permission == BoostNodeCodec.MASTERY_PERMISSION && it.value && it.hasExpiry() && it.contexts.isEmpty
+        } ?: return selected
+        // The fixed permission key may outlive its expiry in the loaded LuckPerms user.
+        if (replaceMastery && mastery.hasExpired()) return selected + mastery
+        val paired = selected.any { permission ->
+            val job = BoostNodeCodec.decode(permission.permission)
+            permission.expiry == mastery.expiry && job != null &&
+                hasMasteryTerms(job.type, job.multiplierBasisPoints, setOf(job.scope))
+        }
+        return if (paired) selected + mastery else selected
+    }
+
     private fun decode(user: User): List<BoostInstance> {
         data class Key(val id: UUID, val type: BoostType, val multiplier: Int, val expiry: Instant)
         val grouped = linkedMapOf<Key, MutableSet<String>>()
+        var masteryExpiry: Instant? = null
         user.getNodes(NodeType.PERMISSION).asSequence()
             .filter { it.value && it.hasExpiry() && !it.hasExpired() }
             .forEach { permission ->
-                val decoded = BoostNodeCodec.decode(permission.permission) ?: return@forEach
                 val expiry = permission.expiry ?: return@forEach
+                if (permission.permission == BoostNodeCodec.MASTERY_PERMISSION && permission.contexts.isEmpty) masteryExpiry = expiry
+                val decoded = BoostNodeCodec.decode(permission.permission) ?: return@forEach
                 val key = Key(decoded.instanceId, decoded.type, decoded.multiplierBasisPoints, expiry)
                 grouped.getOrPut(key, ::linkedSetOf).add(decoded.scope)
             }
         return grouped.map { (key, scopes) ->
-            BoostInstance(key.id, key.type, key.multiplier, scopes, key.expiry)
+            val mastery = key.expiry == masteryExpiry && hasMasteryTerms(key.type, key.multiplier, scopes)
+            BoostInstance(key.id, key.type, key.multiplier, scopes, key.expiry, mastery)
         }.sortedBy(BoostInstance::expiresAt)
     }
 

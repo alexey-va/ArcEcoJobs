@@ -168,7 +168,7 @@ class JobsCommand(
                 return when (val inspection = vouchers.inspect(sender.inventory.itemInMainHand)) {
                     is VoucherInspection.Valid -> message(sender, "message.inspect-header", mapOf(
                         "id" to text(inspection.payload.presetId),
-                        "type" to locale.type(inspection.payload.type, sender),
+                        "type" to locale.type(inspection.payload.type, sender, inspection.payload.isMastery),
                         "multiplier" to text(Multipliers.format(inspection.payload.multiplierBasisPoints)),
                         "duration" to text(locale.duration(Duration.ofSeconds(inspection.payload.durationSeconds), sender)),
                         "jobs" to jobsLabel(inspection.payload.jobs, sender),
@@ -353,7 +353,7 @@ class JobsCommand(
 
         private fun presetValues(preset: BoosterPreset, sender: CommandSender): Map<String, Component> = mapOf(
             "id" to text(preset.id),
-            "type" to locale.type(preset.type, sender),
+            "type" to locale.type(preset.type, sender, preset.isMastery),
             "multiplier" to text(Multipliers.format(preset.multiplierBasisPoints)),
             "duration" to text(locale.duration(preset.duration, sender)),
             "jobs" to jobsLabel(preset.jobs, sender),
@@ -361,7 +361,7 @@ class JobsCommand(
 
         private fun boostValues(boost: BoostInstance, sender: CommandSender): Map<String, Component> = mapOf(
             "instance" to text(boost.instanceId.toString().take(8)),
-            "type" to locale.type(boost.type, sender),
+            "type" to locale.type(boost.type, sender, boost.isMastery),
             "multiplier" to text(Multipliers.format(boost.multiplierBasisPoints)),
             "duration" to text(locale.duration(Duration.between(java.time.Instant.now(), boost.expiresAt).coerceAtLeast(Duration.ZERO), sender)),
             "jobs" to jobsLabel(boost.jobs, sender),

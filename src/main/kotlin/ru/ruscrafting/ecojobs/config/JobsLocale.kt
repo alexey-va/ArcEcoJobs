@@ -66,10 +66,10 @@ class JobsLocale(
 
     fun text(value: Any?): Component = Component.text(value?.toString().orEmpty())
 
-    fun type(type: ru.ruscrafting.ecojobs.domain.BoostType, audience: CommandSender?): Component = render(
+    fun type(type: ru.ruscrafting.ecojobs.domain.BoostType, audience: CommandSender?, mastery: Boolean = false): Component = render(
         when (type) {
             ru.ruscrafting.ecojobs.domain.BoostType.ALL -> "common.type-all"
-            ru.ruscrafting.ecojobs.domain.BoostType.XP -> "common.type-xp"
+            ru.ruscrafting.ecojobs.domain.BoostType.XP -> if (mastery) "common.type-mastery" else "common.type-xp"
             ru.ruscrafting.ecojobs.domain.BoostType.MONEY -> "common.type-money"
         },
         audience,
@@ -77,9 +77,9 @@ class JobsLocale(
 
     fun presetName(preset: BoosterPreset, audience: CommandSender?): Component = render(
         preset.item.nameKey, audience, mapOf(
-            "type" to type(preset.type, audience),
+            "type" to type(preset.type, audience, preset.isMastery),
             "multiplier" to text(Multipliers.format(preset.multiplierBasisPoints)),
-            "duration" to text(duration(preset.duration, audience)),
+            "duration" to voucherDuration(preset.duration, audience),
         ),
     )
 
@@ -89,6 +89,13 @@ class JobsLocale(
         duration,
         russian = usesRussian(audience),
     )
+
+    fun voucherDuration(value: Duration, audience: CommandSender?): Component = when {
+        value == Duration.ofDays(value.toDays()) -> shopDuration(value, audience)
+        value == Duration.ofHours(value.toHours()) -> render("booster.hours", audience, mapOf("amount" to text(value.toHours())))
+        value == Duration.ofMinutes(value.toMinutes()) -> render("booster.minutes", audience, mapOf("amount" to text(value.toMinutes())))
+        else -> text(duration(value, audience))
+    }
 
     fun shopDuration(value: Duration, audience: CommandSender?): Component {
         val days = value.toDays()

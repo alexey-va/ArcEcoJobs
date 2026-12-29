@@ -3,6 +3,9 @@ package ru.ruscrafting.ecojobs.boost
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import net.kyori.adventure.text.format.TextDecoration
+import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.persistence.PersistentDataType
@@ -31,6 +34,14 @@ class VoucherServiceTest : StringSpec({
     lateinit var paper: MockBukkitTestRuntime
     lateinit var plugin: PluginMock
     val signingKey = ByteArray(32) { it.toByte() }
+    val plain = PlainTextComponentSerializer.plainText()
+    val mini = MiniMessage.miniMessage()
+
+    fun registry(): BoosterRegistry {
+        val resources = project.resolve("src/main/resources")
+        val settings = AddonSettings.load(resources.resolve("config.yml").toFile())
+        return BoosterRegistry.load(resources.resolve("boosters.yml").toFile(), settings, setOf("miner"))
+    }
 
     beforeTest {
         paper = MockBukkitTestRuntime.open()
@@ -98,9 +109,7 @@ class VoucherServiceTest : StringSpec({
 
     "both the longest combined voucher and retired single-effect vouchers keep their signed terms" {
         val player = paper.server.getPlayer("VoucherQA")!!
-        val resources = project.resolve("src/main/resources")
-        val settings = AddonSettings.load(resources.resolve("config.yml").toFile())
-        val registry = BoosterRegistry.load(resources.resolve("boosters.yml").toFile(), settings, setOf("miner"))
+        val registry = registry()
         for (id in listOf("all-15-60d", "profit-shift", "focused-xp")) {
             val offer = registry.get(id)!!
             val inspected = service.inspect(service.create(offer, player)).shouldBeInstanceOf<VoucherInspection.Valid>()
@@ -136,19 +145,49 @@ class VoucherServiceTest : StringSpec({
         valid.payload.jobs shouldBe setOf("miner")
     }
 
-    "priced vouchers expose a separate currency tier badge" {
+    "only the three mastery constellations promise skill XP in either language" {
         val player = paper.server.getPlayer("VoucherQA")!!
-        val moneyLore = service.create(preset.copy(price = ru.ruscrafting.ecojobs.config.BoosterPrice(ShopCurrency.MONEY, java.math.BigDecimal("1500"))), player)
-            .itemMeta.lore.orEmpty()
-        val tokenLore = service.create(preset.copy(price = ru.ruscrafting.ecojobs.config.BoosterPrice(ShopCurrency.TOKENS, java.math.BigDecimal("90"))), player)
-            .itemMeta.lore.orEmpty()
-        moneyLore.any { it.contains("Обычный талон") } shouldBe true
-        tokenLore.any { it.contains("Премиум-талон") } shouldBe true
+        val english = paper.addPlayer("VoucherEN").also { it.setLocale(Locale.ENGLISH) }
+        val mastery = mapOf("xp-20-3d" to "3 дня", "xp-20-7d" to "7 дней", "xp-20-14d" to "14 дней")
+        for (offer in registry().values()) {
+            val item = service.create(offer, player)
+            val lore = item.itemMeta.lore().orEmpty().map(plain::serialize)
+            val enLore = service.create(offer, english).itemMeta.lore().orEmpty().map(plain::serialize)
+            val expected = mastery[offer.id]
+            lore.any { "навык" in it } shouldBe (expected != null)
+            enLore.any { "skill" in it } shouldBe (expected != null)
+            if (expected != null) {
+                plain.serialize(item.itemMeta.displayName()!!) shouldBe "Созвездие мастерства · $expected"
+                lore[1] shouldBe "\uE5AD ×2 опыт профессий и навыков"
+                enLore[1] shouldBe "\uE5AD ×2 job and skill XP"
+            } else if (offer.type == BoostType.XP) {
+                lore[1] shouldBe "\uE5AD ×2 опыт профессий"
+                enLore[1] shouldBe "\uE5AD ×2 job XP"
+            }
+            if (!offer.shopVisible) {
+                lore.size shouldBe 7
+                lore[2] shouldBe "\uE521 Время идёт и вне игры"
+                lore[3] shouldBe "\uE502 До активации можно передать"
+                lore.last() shouldBe "Складывается только время"
+            }
+        }
     }
 
-    "shop and owned vouchers keep structured lore and distinct final actions" {
+    "targeted vouchers show the signed duration and profession instead of the default mastery effect" {
         val player = paper.server.getPlayer("VoucherQA")!!
-        val plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+        val item = service.create(registry().get("xp-20-3d")!!, player, VoucherOverrides(
+            duration = Duration.ofMinutes(30),
+            jobs = setOf("miner"),
+        ))
+        plain.serialize(item.itemMeta.displayName()!!) shouldBe "Созвездие мастерства · 30 мин"
+        val lore = item.itemMeta.lore().orEmpty().map(plain::serialize)
+        lore[1] shouldBe "\uE5AD ×2 опыт профессий"
+        lore[2] shouldBe "Только Шахтёр"
+        lore.none { "навык" in it } shouldBe true
+    }
+
+    "shop and owned vouchers keep structured lore and distinct controls with a fallback" {
+        val player = paper.server.getPlayer("VoucherQA")!!
         for (currency in ShopCurrency.entries) {
             val priced = preset.copy(price = ru.ruscrafting.ecojobs.config.BoosterPrice(currency, java.math.BigDecimal("1500")))
             for (shopPreview in listOf(false, true)) {
@@ -157,16 +196,21 @@ class VoucherServiceTest : StringSpec({
                 val lore = item.itemMeta.lore().orEmpty()
                 val lines = lore.map(plain::serialize)
                 lines.first() shouldBe ""
-                lines[lines.lastIndex - 1] shouldBe ""
-                lines.last().contains(if (shopPreview) "ЛКМ" else "ПКМ") shouldBe true
+                lines[1] shouldBe "\uE503 ×1.5 доход и опыт профессий"
+                lines[2] shouldBe "Только Шахтёр"
+                lines[lines.lastIndex - 2] shouldBe ""
+                val control = mini.serialize(lore[lore.lastIndex - 1])
+                control.contains(if (shopPreview) "arc.ui.control.lmb" else "arc.ui.control.rmb") shouldBe true
+                control.contains(if (shopPreview) "\uE53B" else "\uE53C") shouldBe true
+                control.contains(if (shopPreview) "ЛКМ" else "ПКМ") shouldBe true
                 lines.any { it.contains("Цена:") } shouldBe shopPreview
                 lines.any { it.contains("1500💰") } shouldBe (shopPreview && currency == ShopCurrency.MONEY)
                 lines.any { it.contains("1500") } shouldBe (shopPreview && currency == ShopCurrency.TOKENS)
-                lines.none { it.contains("<tier>") || it.contains("<action>") || it.contains("<price>") } shouldBe true
-                lore.forEach { it.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC) shouldBe net.kyori.adventure.text.format.TextDecoration.State.FALSE }
+                lines.none { '<' in it } shouldBe true
+                item.itemMeta.displayName()!!.decoration(TextDecoration.ITALIC) shouldBe TextDecoration.State.FALSE
+                lore.forEach { it.decoration(TextDecoration.ITALIC) shouldBe TextDecoration.State.FALSE }
                 val output = project.resolve("build/boost-lore-snapshots")
                 Files.createDirectories(output)
-                val mini = net.kyori.adventure.text.minimessage.MiniMessage.miniMessage()
                 val yaml = org.bukkit.configuration.file.YamlConfiguration()
                 yaml.set("name", mini.serialize(item.itemMeta.displayName()!!))
                 yaml.set("lore", lore.map(mini::serialize))

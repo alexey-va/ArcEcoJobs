@@ -24,6 +24,7 @@ data class BoostInstance(
     val multiplierBasisPoints: Int,
     val jobs: Set<String>,
     val expiresAt: Instant,
+    val isMastery: Boolean = false,
 ) {
     val multiplier: Double get() = multiplierBasisPoints / 100.0
 
@@ -42,6 +43,9 @@ data class VoucherPayload(
     val signatureVersion: String = CURRENT_SIGNATURE_VERSION,
     val legacyRecipientId: UUID? = null,
 ) {
+    // Derived only from signed terms, including for previously issued vouchers.
+    val isMastery: Boolean get() = isMasteryBoost(presetId, type, multiplierBasisPoints, jobs)
+
     fun canonical(): String {
         val common = listOf(
             signatureVersion,
@@ -84,7 +88,18 @@ data class DecodedBoostNode(
     val instanceId: UUID,
 )
 
+internal fun isMasteryBoost(preset: String, type: BoostType, rate: Int, jobs: Set<String>): Boolean =
+    when (preset) {
+        "xp-20-3d", "xp-20-7d", "xp-20-14d" -> hasMasteryTerms(type, rate, jobs)
+        else -> false
+    }
+
+internal fun hasMasteryTerms(type: BoostType, rate: Int, jobs: Set<String>): Boolean =
+    type == BoostType.XP && rate == 200 && jobs.size == 1 && "all" in jobs
+
 object BoostNodeCodec {
+    // Adapt registers this exact node, default false. It shares the job node's LP save and expiry.
+    const val MASTERY_PERMISSION = "arcecojobs.mastery.skillxp"
     const val PREFIX = "arcecojobs.boost.v1"
     const val USED_PREFIX = "arcecojobs.voucher.used"
     private val scopePattern = Regex("[a-z0-9_-]{1,48}")
@@ -169,10 +184,11 @@ object DurationParser {
 object Multipliers {
     fun toBasisPoints(value: Double): Int = (value * 100.0).roundToInt()
 
-    fun format(basisPoints: Int): String {
+    fun format(basisPoints: Int): String = "${number(basisPoints)}×"
+
+    fun number(basisPoints: Int): String {
         val raw = basisPoints / 100.0
-        val rendered = if (raw % 1.0 == 0.0) raw.toInt().toString() else raw.toString().trimEnd('0').trimEnd('.')
-        return "${rendered}×"
+        return if (raw % 1.0 == 0.0) raw.toInt().toString() else raw.toString().trimEnd('0').trimEnd('.')
     }
 
     fun effective(instances: Collection<BoostInstance>, jobId: String, requestedType: BoostType): Double =

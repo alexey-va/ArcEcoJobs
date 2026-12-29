@@ -14,6 +14,7 @@ common:
   all-jobs: 'All jobs'
   type-all: 'money and XP'
   type-xp: 'XP'
+  type-mastery: 'job and skill XP'
   type-money: 'money'
   permanent: 'permanent'
 
@@ -37,6 +38,7 @@ message:
   booster-expired: '<prefix><#e36d6d>This voucher has expired.'
   booster-busy: '<prefix><#e6fff3>Activation of this voucher has already started. Try again later.'
   booster-redeemed: '<prefix><#79c99e><multiplier> boost for <jobs> activated. Remaining: <#92bed8><duration><#79c99e>.'
+  mastery-redeemed: '<prefix><#e6fff3>Job and skill XP <#79c99e><multiplier> <#8c8c8c>· <#92bed8><duration>'
   booster-already-used: '<prefix><#e6fff3>This voucher has already been used.'
   booster-type-conflict: '<prefix><#d8a657>Another boost type is active for <duration>. Wait for it to end — this voucher was kept.'
   booster-effect-conflict: '<prefix><#d8a657>A different boost of this type is active for <duration>. Wait for it to end — this voucher was kept.'
@@ -142,7 +144,7 @@ menu:
       - '<#d8a657>Click to open'
 
   shop:
-    action: '<#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>Left-click <#b8b8b8>— review purchase'
+    action: "<white><lang_or:arc.ui.control.lmb:LMB:'<font:minecraft:default><white><!bold><!italic>\uE53B'></white> <#8ed6aa>— review purchase"
     title: '<#20252b>Booster shop'
     currency-money: '<white>💰</white>'
     currency-tokens: '<white></white>'
@@ -515,67 +517,65 @@ booster:
       - '<#e8dfd2>Time runs while offline too.'
       - ''
       - '<action>'
-  activate-action: <#8c8c8c>[<#8ed6aa>▶<#8c8c8c>] <#8ed6aa>Right-click <#b8b8b8>— activate
+  minutes: '<amount> min'
+  hours: '<amount> h'
+  activate-action: "<white><lang_or:arc.ui.control.rmb:RMB:'<font:minecraft:default><white><!bold><!italic>\uE53C'></white> <#79ffb8>— activate"
+  scope: '<#b8b8b8>Only <#7cffe0><jobs>'
+  effect-mastery: "<white>\uE5AD</white> <#df83ff><bold>×<factor></bold> <#fff2df><type>"
+  effect-xp: "<white>\uE5AD</white> <#df83ff><bold>×<factor></bold> <#fff2df>job <type>"
+  effect-all: "<white>\uE503</white> <#85ffb6><bold>×<factor></bold> <#fff2df>job income and XP"
+  effect-money: "<white>💰</white> <#ffe15c><bold>×<factor></bold> <#fff2df>job income"
   money-badge: <#b8b8b8>Standard voucher
 
   premium-badge: <#c5a2f2>✦ Premium voucher
 
   premium-all-3d:
-    name: '<#ffd27a><b>Job boost ◆ all ×1.5 · 3d</b>'
+    name: '<#85ffb6><bold>Starlit Shift</bold> <#fff2df>· <duration>'
   premium-all-7d:
-    name: '<#ffd27a><b>Job boost ◆ all ×1.5 · 7d</b>'
+    name: '<#85ffb6><bold>Starlit Shift</bold> <#fff2df>· <duration>'
   premium-all-14d:
-    name: '<#ffd27a><b>Job boost ◆ all ×1.5 · 14d</b>'
+    name: '<#85ffb6><bold>Starlit Shift</bold> <#fff2df>· <duration>'
   premium-xp-3d:
-    name: '<#f4b860><b>Job boost ✦ XP ×2 · 3d</b>'
+    name: '<#df83ff><bold>Constellation of Mastery</bold> <#fff2df>· <duration>'
   premium-xp-7d:
-    name: '<#f4b860><b>Job boost ✦ XP ×2 · 7d</b>'
+    name: '<#df83ff><bold>Constellation of Mastery</bold> <#fff2df>· <duration>'
   premium-xp-14d:
-    name: '<#f4b860><b>Job boost ✦ XP ×2 · 14d</b>'
+    name: '<#df83ff><bold>Constellation of Mastery</bold> <#fff2df>· <duration>'
   premium-money-3d:
-    name: '<#ffd27a><b>Job boost <white>💰</white> money ×2 · 3d</b>'
+    name: '<#ffe15c><bold>Golden Age</bold> <#fff2df>· <duration>'
   premium-money-7d:
-    name: '<#ffd27a><b>Job boost <white>💰</white> money ×2 · 7d</b>'
+    name: '<#ffe15c><bold>Golden Age</bold> <#fff2df>· <duration>'
   premium-money-14d:
-    name: '<#ffd27a><b>Job boost <white>💰</white> money ×2 · 14d</b>'
+    name: '<#ffe15c><bold>Golden Age</bold> <#fff2df>· <duration>'
   brief-shift:
-    name: '<#79c99e><b>Job boost ◆ all ×1.5 · 15m</b>'
+    name: '<#85ffb6><bold>Spark of Fortune</bold> <#fff2df>· <duration>'
   workday:
-    name: '<#79c99e><b>Job boost ◆ all ×1.5 · 1h</b>'
+    name: '<#85ffb6><bold>Lucky Shift</bold> <#fff2df>· <duration>'
   long-shift:
-    name: '<#79c99e><b>Job boost ◆ all ×1.5 · 3h</b>'
+    name: '<#85ffb6><bold>On a Roll</bold> <#fff2df>· <duration>'
   focused-xp:
-    name: '<#92bed8><b>Job boost ✦ XP ×2 · 30m</b>'
+    name: '<#df83ff><bold>Spark of Mastery</bold> <#fff2df>· <duration>'
   mastery-shift:
-    name: '<#92bed8><b>Job boost ✦ XP ×2 · 2h</b>'
+    name: '<#df83ff><bold>Path of the Master</bold> <#fff2df>· <duration>'
   mastery-marathon:
-    name: '<#92bed8><b>Job boost ✦ XP ×2 · 4h</b>'
+    name: '<#df83ff><bold>Masterful Insight</bold> <#fff2df>· <duration>'
   quick-profit:
-    name: '<#d8a657><b>Job boost <white>💰</white> money ×1.5 · 30m</b>'
+    name: '<#ffe15c><bold>Golden Hour</bold> <#fff2df>· <duration>'
   profit-shift:
-    name: '<#d8a657><b>Job boost <white>💰</white> money ×1.5 · 2h</b>'
+    name: '<#ffe15c><bold>Gold Vein</bold> <#fff2df>· <duration>'
   profit-marathon:
-    name: '<#d8a657><b>Job boost <white>💰</white> money ×1.5 · 4h</b>'
+    name: '<#ffe15c><bold>Gold Rush</bold> <#fff2df>· <duration>'
   common:
     lore:
-    - ''
-    - <#b8b8b8>Boosts <#8ec8f4><type><#b8b8b8> earned from jobs.
-    - <#b8b8b8>You can trade the voucher with other players.
-    - <tier>
-    - ''
-    - <#edbf70><b>Information:</b>
-    - '<#8c8c8c>• <#b8b8b8>Multiplier: <#8ed6aa><multiplier>'
-    - '<#8c8c8c>• <#b8b8b8>Duration: <#edbf70><duration>'
-    - '<#8c8c8c>• <#b8b8b8>Jobs: <#8ec8f4><jobs>'
-    - <price>
-    - ''
-    - <#b8b8b8>Time starts <#edbf70>on activation<#b8b8b8>,
-    - <#b8b8b8>including while you are offline.
-    - ''
-    - <#b8b8b8>Matching effects <#8ed6aa>extend the duration<#b8b8b8>.
-    - <#b8b8b8>A different effect must wait for this one to end.
-    - ''
-    - <action>
+      - ''
+      - '<effect>'
+      - '<scope>'
+      - "<white>\uE521</white> <#fff2df>Time runs <#ffdb69>while offline"
+      - "<white>\uE502</white> <#fff2df>Tradable before activation"
+      - '<price>'
+      - ''
+      - '<action>'
+      - '<#d5c6e7>Only the <#fff2df>duration <#d5c6e7>stacks'
 
 dialog:
   shop:

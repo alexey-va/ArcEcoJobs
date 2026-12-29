@@ -418,7 +418,9 @@ data class BoosterPreset(
     val item: BoosterItemDefinition,
     val price: BoosterPrice? = null,
     val shopVisible: Boolean = true,
-)
+) {
+    val isMastery: Boolean get() = ru.ruscrafting.ecojobs.domain.isMasteryBoost(id, type, multiplierBasisPoints, jobs)
+}
 
 data class BoosterPrice(val currency: ShopCurrency, val amount: BigDecimal)
 

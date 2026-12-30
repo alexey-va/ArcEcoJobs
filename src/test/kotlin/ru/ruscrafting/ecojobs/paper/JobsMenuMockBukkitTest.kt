@@ -263,10 +263,14 @@ class JobsMenuMockBukkitTest : StringSpec({
     "guild board opens a profession directly, keeps locked jobs inspectable and refreshes the selected job" {
         MockBukkitTestRuntime.open().use { paper ->
             val screens = mutableListOf<PaperDialogScreen>()
-            menuHarness(paper, JobsMenuPresentation.DIALOG, shopEnabled = true,
+            val earnings = mockk<EarningsService> {
+                every { report(any(), any()) } answers { CompletableFuture<EarningsReport>() }
+            }
+            menuHarness(paper, JobsMenuPresentation.DIALOG, earnings, shopEnabled = true,
                 languageFolder = operatorLocales("classic")) { _, screen -> screens += screen }.use { h ->
                 val jobs = guildJobs(h)
                 every { h.ecoJobs.jobs() } returns jobs
+                jobs.forEach { every { h.ecoJobs.canJoin(h.player, it) } returns true }
                 h.openParent()
                 screens.last().buttons.single().onClick.handle(mockk(relaxed = true))
                 val board = screens.last()
@@ -290,7 +294,21 @@ class JobsMenuMockBukkitTest : StringSpec({
                     tile.id.value shouldBe "job_$expected"
                     tile.onClick.handle(mockk(relaxed = true))
                     screens.last().id shouldBe "ecojobs.job"
-                    caption(screens.last().title) shouldBe professions[expected].second
+                    val card = screens.last()
+                    plain(card.title).filter(Char::isLetter) shouldBe professions[expected].second
+                    card.columns shouldBe 2
+                    card.buttons.map { it.width }.distinct() shouldBe listOf(143)
+                    card.assertMainGrid()
+                    card.buttons.none { caption(it.label).contains("…") } shouldBe true
+                    val choose = card.buttons.first()
+                    choose.id.value shouldBe "action"
+                    buttonIcon(choose.label) shouldBe buttonIcon(tile.label)
+                    caption(choose.label) shouldBe "Выбрать профессию"
+                    val actions = card.buttons.filterNot { it.id.value.startsWith("fill_") }
+                    actions.map { it.id.value } shouldBe listOf("action", "earnings", "scale", "leaderboard", "boosts")
+                    actions.map { buttonIcon(it.label) }.distinct().size shouldBe actions.size
+                    caption(actions[1].label) shouldBe "Заработок ›"
+                    plain(actions[1].tooltip).contains("в фоне") shouldBe true
                     verify { h.ecoJobs.job(professions[expected].first) }
                     screens.last().exitButton!!.onClick.handle(mockk(relaxed = true))
                 }
@@ -747,6 +765,8 @@ class JobsMenuMockBukkitTest : StringSpec({
                 click("action", twice = true)
                 verify(exactly = 1) { h.ecoJobs.join(h.player, job) }
                 screens.last().buttons.last().id.value shouldBe "action"
+                caption(screens.last().buttons.last().label) shouldBe "Покинуть профессию"
+                screens.last().assertMainGrid()
                 click("action")
                 screens.last().id shouldBe "ecojobs.leave"
                 screens.last().body.joinToString { plain(it.text) }.contains("Шахтёр") shouldBe true
@@ -826,6 +846,8 @@ class JobsMenuMockBukkitTest : StringSpec({
                 screens.last().buttons.single { it.id.value == "content_0" }.onClick.handle(mockk(relaxed = true))
                 screens.last().id shouldBe "ecojobs.job"
                 screens.last().body.joinToString { plain(it.text) }.contains("профессия ещё не открыта") shouldBe true
+                screens.last().body.single().width shouldBe 300
+                screens.last().assertMainGrid()
                 screens.last().buttons.none { it.id.value == "action" } shouldBe true
 
                 every { h.ecoJobs.has(h.player, job) } returns true
@@ -876,6 +898,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 screens.last().buttons.none { it.id.value == "action" } shouldBe true
                 affordable = true
                 h.menu.open(h.player, card)
+                caption(screens.last().buttons.first().label) shouldBe "Условия вступления"
                 click("action")
                 screens.last().id shouldBe "ecojobs.join-confirm"
                 plain(screens.last().buttons.single().label).contains("20💰") shouldBe true
@@ -1363,7 +1386,13 @@ private fun operatorLocales(node: String) = System.getProperty("ruscrafting.opsR
 private fun guildJobs(h: JobsMenuHarness) = professions.map { (id, name) ->
     mockJob(h, id, name).also { job ->
         every { job.maxLevel } returns 50
-        if (id == "explorer") every { h.ecoJobs.description(job) } returns Component.text("Открывайте новые чанки раньше других.")
+        val description = when (id) {
+            "explorer" -> "Открывайте новые чанки раньше других."
+            "fisherman" -> "Ловите рыбу удочкой. В мини-игре вытащите рыбу и оставьте для неё место в сумке."
+            "machinist" -> "Делайте детали вручную на станках и верстаке Pylon на Выживании."
+            else -> null
+        }
+        if (description != null) every { h.ecoJobs.description(job) } returns Component.text(description)
     }
 }
 

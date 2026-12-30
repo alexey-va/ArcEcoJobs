@@ -73,11 +73,34 @@ internal object JobsMainLayout {
             }
             finish("services")
         }
-        val footer = if (exit.closeDialogBeforeAction) icon(exit, 0xF9060) else {
-            val caption = exit.label.replaceText { it.match("^‹ ").replacement(Component.empty()).once() }
-            icon(exit.copy(label = caption), 0xF9063, 0xF9050)
+        return screen.copy(title = heading(screen.title), buttons = controls, columns = columns, exitButton = footer(exit))
+    }
+
+    fun card(screen: PaperDialogScreen, jobId: String, action: JobsDialogStyle.Role): PaperDialogScreen {
+        val leaving = action == JobsDialogStyle.Role.DESTRUCTIVE
+        val controls = screen.buttons.mapTo(mutableListOf()) { button ->
+            when (button.id.value) {
+                "action" -> if (leaving) icon(button, 0xF9072, 0xF9044)
+                    else icon(button, professions[jobId] ?: 0xF9060, 0xF9038)
+                "earnings" -> icon(button, 0x10A013, 0xF9018)
+                "scale" -> icon(button, 0xF9068, 0xF9020)
+                "leaderboard" -> icon(button, 0x10A001, 0xF9020)
+                "boosts" -> icon(button, 0x10A019, 0xF9020)
+                else -> button
+            }
         }
-        return screen.copy(title = heading(screen.title), buttons = controls, columns = columns, exitButton = footer)
+        if (controls.size % 2 == 1) {
+            // Keep the destructive action last, away from the position of the join button.
+            val index = if (leaving) controls.lastIndex else controls.size
+            controls.add(index, PaperDialogButton.decoration(PaperDialogActionId.of("fill_card"), landscape, WIDTH))
+        }
+        return screen.copy(title = heading(screen.title), buttons = controls, exitButton = screen.exitButton?.let(::footer))
+    }
+
+    private fun footer(exit: PaperDialogButton): PaperDialogButton {
+        if (exit.closeDialogBeforeAction) return icon(exit, 0xF9060)
+        val caption = exit.label.replaceText { it.match("^‹ ").replacement(Component.empty()).once() }
+        return icon(exit.copy(label = caption), 0xF9063, 0xF9050)
     }
 
     private fun profession(button: PaperDialogButton, job: JobsDialogScreens.Career): PaperDialogButton {
@@ -125,10 +148,15 @@ internal object JobsMainLayout {
 
     private fun icon(button: PaperDialogButton, point: Int, base: Int? = null): PaperDialogButton {
         val frame = base?.let { DialogDecoration.ButtonFrame(Glyph(it, 16), Glyph(it + 1, 17), Glyph(it + 3, 15)) }
-        val caption = fit(button.label, button.width - 4 - DialogDecoration.BUTTON_TEXT_X)
-        val label = theme.iconButtonLabel(caption, button.width, point, frame) ?: return button
-        val hint = if (caption == button.label) button.tooltip else button.label.appendNewline().append(button.tooltip)
-        return button.copy(label = label, tooltip = hint)
+        val room = button.width - 4 - DialogDecoration.BUTTON_TEXT_X
+        // Drop the optional chevron before shortening a localized action such as a paid join or leave.
+        val label = if ((DialogTextLayout.naturalWidth(button.label) ?: 0) > room) {
+            button.label.replaceText { it.match(" ›$").replacement(Component.empty()).once() }
+        } else button.label
+        val caption = fit(label, room)
+        val decorated = theme.iconButtonLabel(caption, button.width, point, frame) ?: return button
+        val hint = if (caption == label) button.tooltip else button.label.appendNewline().append(button.tooltip)
+        return button.copy(label = decorated, tooltip = hint)
     }
 
     // Same 143px crop and native hover masks as /privat's DialogVillageFiller.compact.

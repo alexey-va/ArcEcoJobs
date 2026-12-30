@@ -64,7 +64,7 @@ internal object JobsDialogScreens {
         val buttonWidth = when {
             view is JobsView.Shop -> JobsShopLayout.WIDTH
             columns == 4 -> 102
-            view == JobsView.Main -> JobsMainLayout.WIDTH
+            view == JobsView.Main || view is JobsView.JobCard -> JobsMainLayout.WIDTH
             else -> 230
         }
         data class Row(val id: String, val slot: Int, val item: ItemStack, val actionable: Boolean)
@@ -180,7 +180,10 @@ internal object JobsDialogScreens {
         var previous: PaperDialogButton? = null
         var next: PaperDialogButton? = null
         var back: PaperDialogButton? = null
+        // Keep a blocked card on one panel. The inventory action supplies the localized reason.
+        val blocked = if (view is JobsView.JobCard) rows.firstOrNull { it.id == "action" && !it.actionable } else null
         rows.forEach { row ->
+            if (row === blocked) return@forEach
             if (processing && view is JobsView.ShopConfirm && row.id == "confirm") {
                 panel(locale.render("dialog.shop.processing", player), 305, DialogTables.PanelSkin.ORNATE)
                 return@forEach
@@ -202,11 +205,16 @@ internal object JobsDialogScreens {
             }
             val tooltip = if (prose.size <= 1) join(prose) else join(listOf(Component.empty()) + prose + Component.empty())
             val buttonRole = role(row.id, row.id.substringAfter('_').toIntOrNull())
-            val inline = row.id in setOf("overview", "summary", "status", "self", "empty", "confirm") ||
-                view is JobsView.JobCard && row.id == "action" && !row.actionable
+            val inline = row.id in setOf("overview", "summary", "status", "self", "empty", "confirm")
             if (inline) {
                 when (row.id) {
-                    "overview" -> panel(join(prose), 364, DialogTables.PanelSkin.COCOA)
+                    "overview" -> {
+                        val overview = if (blocked == null) prose else {
+                            val reason = lore(blocked.item).filterNot { plain.serialize(it).isBlank() }
+                            prose.filterNot { plain.serialize(it).isBlank() } + Component.empty() + reason
+                        }
+                        panel(join(overview), 300, DialogTables.PanelSkin.COCOA)
+                    }
                     "confirm" -> panel(join(if (row.actionable) prose else listOf(title) + lines), 340,
                         if (view is JobsView.ShopConfirm) DialogTables.PanelSkin.ORNATE else DialogTables.PanelSkin.COCOA)
                     "summary", "status", "self" -> panel(join(listOf(title) + lines), 400, DialogTables.PanelSkin.NAVY)
@@ -222,6 +230,16 @@ internal object JobsDialogScreens {
                         else -> title
                     }
                     JobsDialogStyle.role(compact, buttonRole)
+                }
+                view is JobsView.JobCard && hasForwardMarker -> {
+                    // Stable navigation labels while earnings load. The tooltip carries the current report or failure.
+                    val compact = when (row.id) {
+                        "earnings" -> locale.render("menu.earnings.summary-name", player)
+                        "leaderboard" -> locale.render("menu.main.leaderboard-name", player)
+                        "boosts" -> locale.render("dialog.main.boosts", player)
+                        else -> title
+                    }
+                    JobsDialogStyle.forward(compact, buttonRole)
                 }
                 view is JobsView.Catalog && row.id.startsWith("content_") -> JobsDialogStyle.state(
                     title,
@@ -261,6 +279,7 @@ internal object JobsDialogScreens {
             val exit = if (escapeGoesBack && historyReturns(page)) parent else closeButton.copy(closeDialogBeforeAction = true)
             return JobsMainLayout.arrange(page, careers, exit.copy(width = 200))
         }
+        if (view is JobsView.JobCard) return JobsMainLayout.card(page, view.jobId, role("action", null))
         return PaperDialogNavigation.bottom(page, previous, next)
     }
 

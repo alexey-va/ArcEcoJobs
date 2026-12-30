@@ -1271,6 +1271,7 @@ class JobsMenu(
         val screen = JobsDialogScreens.screen(
             player, active.view, active.frame, layouts, locale, active.detailSlot,
             escapeGoesBack(player),
+            historyReturns = { dialogs.willReturnAfterShow(player, it) },
             direct = isDirectEntry(player.uniqueId, active.view),
             processing = active.processing,
             careers = if (active.view == JobsView.Main) {

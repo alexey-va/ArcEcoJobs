@@ -34,6 +34,7 @@ internal object JobsDialogScreens {
         locale: JobsLocale,
         detailSlot: Int?,
         escapeGoesBack: Boolean,
+        historyReturns: (PaperDialogScreen) -> Boolean,
         direct: Boolean,
         processing: Boolean,
         careers: List<Career>,
@@ -56,14 +57,13 @@ internal object JobsDialogScreens {
         val columns = when {
             detailSlot != null -> 1
             view is JobsView.Shop -> JobsShopLayout.columns(view.offers)
-            careers.isNotEmpty() -> 3
             view is JobsView.EarningsHours -> 4
             else -> 2
         }
         val buttonWidth = when {
             view is JobsView.Shop -> JobsShopLayout.WIDTH
             columns == 4 -> 102
-            columns == 3 -> 164
+            view == JobsView.Main -> JobsMainLayout.WIDTH
             else -> 230
         }
         data class Row(val id: String, val slot: Int, val item: ItemStack, val actionable: Boolean)
@@ -158,7 +158,7 @@ internal object JobsDialogScreens {
         }
         val buttons = mutableListOf<PaperDialogButton>()
         careers.forEachIndexed { index, career ->
-            val label = JobsDialogStyle.state(career.name, career.role,
+            val label = JobsDialogStyle.state(career.name.color(null), career.role,
                 locale.render("common.unavailable-prefix", player), trailingDetail = true)
             val progress = locale.render("dialog.main.level", player, mapOf(
                 "level" to locale.text(career.level), "max" to locale.text(career.maxLevel),
@@ -188,7 +188,7 @@ internal object JobsDialogScreens {
             val prose = lines.dropWhile { plain.serialize(it).isBlank() }
             if (view == JobsView.Main && row.id == "profile") {
                 val hint = if (careers.isEmpty()) "dialog.main.description" else "dialog.main.pick"
-                panel(join(listOf(locale.render(hint, player), Component.empty()) + prose), 328, DialogTables.PanelSkin.COCOA)
+                panel(join(listOf(locale.render(hint, player)) + prose), 300, DialogTables.PanelSkin.COCOA)
                 return@forEach
             }
             if (row.id == "empty" && (view is JobsView.Boosts || view is JobsView.Shop)) {
@@ -243,11 +243,13 @@ internal object JobsDialogScreens {
             }
         }
         val actions = if (view is JobsView.Shop) JobsShopLayout.buttons(player, locale, view.offers, buttons, columns) else buttons
-        return PaperDialogNavigation.bottom(
-            screen(frame.title, body, actions, requireNotNull(back) { "Jobs dialog requires a parent action" }),
-            previous,
-            next,
-        )
+        val parent = requireNotNull(back) { "Jobs dialog requires a parent action" }
+        val page = screen(frame.title, body, actions, parent)
+        if (view == JobsView.Main) {
+            val exit = if (escapeGoesBack && historyReturns(page)) parent else closeButton.copy(closeDialogBeforeAction = true)
+            return JobsMainLayout.arrange(page, careers, exit.copy(width = 200))
+        }
+        return PaperDialogNavigation.bottom(page, previous, next)
     }
 
     private fun name(item: ItemStack): Component =

@@ -586,8 +586,8 @@ dialog:
     description: 'Review the effect, duration and price before buying.'
   close-tooltip: '<#969696>Return to the game. Escape follows the shared ARC menu setting.'
   main:
-    description: '<#e8dfd2>Choose a job in the catalog to earn coins and XP.'
-    pick: '<#e8dfd2>Choose a job to see <#ffb277>which tasks pay<#e8dfd2>.'
+    description: '<#e8dfd2>Open the <#ffb277>catalog<#e8dfd2> and choose a job.'
+    pick: '<#e8dfd2>Open a <#ffb277>job<#e8dfd2> to see <#f4d87a>which tasks pay<#e8dfd2>.'
     level: '<#e8dfd2>Level <#92bed8><level> of <max>'
 
   catalog:

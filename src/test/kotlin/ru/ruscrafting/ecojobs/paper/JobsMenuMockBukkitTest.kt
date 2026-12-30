@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldNotBe
 import io.mockk.just
 import io.mockk.Runs
 import ru.arc.paper.menu.PaperDialogScreen
+import ru.arc.paper.menu.PaperDialogActionId
 import ru.arc.paper.menu.PaperDialogClickContext
 import ru.arc.paper.menu.PaperDialogButton
 import ru.arc.paper.menu.PaperDialogInputId
@@ -256,15 +257,20 @@ class JobsMenuMockBukkitTest : StringSpec({
     "guild board opens a profession directly, keeps locked jobs inspectable and refreshes the selected job" {
         MockBukkitTestRuntime.open().use { paper ->
             val screens = mutableListOf<PaperDialogScreen>()
-            menuHarness(paper, JobsMenuPresentation.DIALOG, shopEnabled = true) { _, screen -> screens += screen }.use { h ->
-                val names = listOf("Пчеловод", "Строитель", "Зачарователь", "Исследователь", "Фермер",
-                    "Рыбак", "Лесоруб", "Шахтёр", "Охотник", "Переплавщик", "Кузнец")
-                val jobs = names.mapIndexed { i, name -> mockJob(h, "job$i", name) }
+            menuHarness(paper, JobsMenuPresentation.DIALOG, shopEnabled = true,
+                languageFolder = operatorLocales("classic")) { _, screen -> screens += screen }.use { h ->
+                val jobs = guildJobs(h)
                 every { h.ecoJobs.jobs() } returns jobs
-                h.menu.openRoot(h.player)
-                val board = screens.single()
-                board.buttons.take(11).map { plain(it.label) } shouldBe names.map { "$it ›" }
-                board.buttons.drop(11).map { it.id.value } shouldBe listOf("leaderboard", "boosts", "shop", "help")
+                h.openParent()
+                screens.last().buttons.single().onClick.handle(mockk(relaxed = true))
+                val board = screens.last()
+                caption(board.exitButton!!.label) shouldBe "Назад"
+                board.columns shouldBe 2
+                board.buttons.take(11).map { caption(it.label) } shouldBe professions.map { "${it.second} ›" }
+                board.buttons.drop(11).map { it.id.value } shouldBe listOf("fill_professions", "leaderboard", "boosts", "shop", "help")
+                board.buttons.map { it.width }.distinct() shouldBe listOf(143)
+                board.buttons.take(11).map { buttonIcon(it.label) }.distinct().size shouldBe 11
+                board.assertMainGrid()
                 board.body.joinToString { plain(it.text) }.contains("0 из 3") shouldBe true
                 board.buttons[7].onClick.handle(mockk(relaxed = true))
                 screens.last().id shouldBe "ecojobs.job"
@@ -275,11 +281,47 @@ class JobsMenuMockBukkitTest : StringSpec({
                 screens.last().exitButton!!.onClick.handle(mockk(relaxed = true))
                 val refreshed = screens.last()
                 refreshed.id shouldBe "ecojobs.main"
-                plain(refreshed.buttons[7].label) shouldBe "✔ Шахтёр ›"
-                plain(refreshed.buttons[3].label) shouldBe "[Недоступно] Исследователь ›"
+                refreshed.columns shouldBe 1
+                refreshed.assertMainGrid()
+                caption(refreshed.buttons[7].label) shouldBe "✔ Шахтёр ›"
+                caption(refreshed.buttons[3].label) shouldBe "[Недоступно] Исследователь ›"
                 refreshed.buttons[3].onClick.handle(mockk(relaxed = true))
                 screens.last().buttons.none { it.id.value == "action" } shouldBe true
                 verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
+            }
+        }
+    }
+
+    "guild board starts service actions on a new row and returns to the visited menu" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            menuHarness(paper, JobsMenuPresentation.DIALOG, useClientLocale = true,
+                languageFolder = operatorLocales("classic_survival")) { _, screen -> screens += screen }.use { h ->
+                val jobs = guildJobs(h)
+                every { h.ecoJobs.jobs() } returns jobs
+                h.openParent()
+                repeat(3) {
+                    screens.last().buttons.single().onClick.handle(mockk(relaxed = true))
+                    val root = screens.last()
+                    root.assertMainGrid()
+                    root.buttons.drop(11).map { it.id.value } shouldBe
+                        listOf("fill_professions", "leaderboard", "boosts", "help", "fill_services")
+                    val exit = requireNotNull(root.exitButton)
+                    caption(exit.label) shouldBe "Назад"
+                    exit.closeDialogBeforeAction shouldBe false
+                    exit.onClick.handle(mockk(relaxed = true))
+                    screens.last().id shouldBe "test.parent"
+                }
+                verify(exactly = 0) { h.player.closeDialog() }
+                h.player.setLocale(Locale.US)
+                h.player.addAttachment(h.plugin, "arcecojobs.admin", true)
+                every { h.ecoJobs.jobs() } returns jobs.take(10)
+                h.menu.openRoot(h.player)
+                val complete = screens.last()
+                complete.assertMainGrid()
+                complete.buttons.size shouldBe 14
+                complete.buttons.last().id.value shouldBe "admin"
+                caption(complete.exitButton!!.label) shouldBe "Close"
             }
         }
     }
@@ -291,8 +333,9 @@ class JobsMenuMockBukkitTest : StringSpec({
                 h.menu.openRoot(h.player)
                 val root = screens.last()
                 root.id shouldBe "ecojobs.main"
-                plain(root.title) shouldBe "Работы"
-                root.title.color()?.value() shouldBe 0xffb277
+                plain(root.externalTitle) shouldBe "Работы"
+                root.externalTitle.color()?.value() shouldBe 0xffb277
+                root.assertMainGrid()
                 root.buttons.map { it.id.value } shouldBe listOf("catalog", "leaderboard", "boosts", "help")
                 root.exitButton shouldNotBe null
                 root.canCloseWithEscape shouldBe true
@@ -1173,6 +1216,17 @@ class JobsMenuMockBukkitTest : StringSpec({
 
 })
 
+private val professions = listOf(
+    "beekeeper" to "Пчеловод", "builder" to "Строитель", "enchanter" to "Зачарователь",
+    "explorer" to "Исследователь", "farmer" to "Фермер", "fisherman" to "Рыбак", "lumberjack" to "Лесоруб",
+    "miner" to "Шахтёр", "slayer" to "Охотник", "smelter" to "Переплавщик", "toolsmith" to "Кузнец",
+)
+
+private fun operatorLocales(node: String) = System.getProperty("ruscrafting.opsRoot")
+    ?.let(Path::of)?.resolve("$node/plugins/ArcEcoJobs/lang")
+
+private fun guildJobs(h: JobsMenuHarness) = professions.map { (id, name) -> mockJob(h, id, name) }
+
 private fun mockJob(h: JobsMenuHarness, jobId: String = "miner", displayName: String = "Шахтёр"): Job {
     val job = mockk<Job> {
         every { id } returns jobId
@@ -1208,6 +1262,25 @@ private fun coinPrice(value: () -> Double, affordable: () -> Boolean = { true })
 private fun Component.textDescendants(): List<net.kyori.adventure.text.TextComponent> =
     listOfNotNull(this as? net.kyori.adventure.text.TextComponent) + children().flatMap { it.textDescendants() }
 
+private fun caption(component: Component) = component.textDescendants()
+    .filter { it.font() == null || it.font() == Key.key("minecraft:default") }.joinToString("") { it.content() }
+
+private fun buttonIcon(component: Component) = component.textDescendants()
+    .filter { it.font() == Key.key("arc:dialog_button_icons") }.joinToString("") { it.content() }
+
+private fun PaperDialogScreen.assertMainGrid() {
+    (buttons.size % columns) shouldBe 0
+    (buttons + requireNotNull(exitButton)).forEach {
+        if (it.id.value.startsWith("fill_")) {
+            plain(it.label).contains(Character.toString(0xF9091)) shouldBe true
+            it.tooltip shouldBe Component.empty()
+        } else {
+            buttonIcon(it.label).codePoints().count() shouldBe 1L
+            caption(it.label).isNotBlank() shouldBe true
+        }
+    }
+}
+
 private class JobsMenuHarness(
     val plugin: JavaPlugin,
     val player: PlayerMock,
@@ -1224,6 +1297,14 @@ private class JobsMenuHarness(
     private val dialogDisplay: JobsDialogDisplay?,
 ) : AutoCloseable {
     fun beginDialog() = checkNotNull(dialogDisplay).beginFlow(player)
+
+    fun openParent() {
+        beginDialog()
+        checkNotNull(dialogDisplay).show(player, PaperDialogScreen(Component.text("Parent"), id = "test.parent",
+            buttons = listOf(PaperDialogButton(PaperDialogActionId.of("jobs"), Component.text("Jobs")) {
+                menu.openRoot(player)
+            })))
+    }
 
     fun openDialog(view: JobsView) {
         beginDialog()
@@ -1358,6 +1439,8 @@ private class CapturingJobsDialogDisplay(
         runtime.openInFlow(player, screen, reopen, onDismiss, closeOnEscape)
     }
     override fun beginFlow(player: org.bukkit.entity.Player) = runtime.beginFlow(player)
+    override fun willReturnAfterShow(player: org.bukkit.entity.Player, screen: PaperDialogScreen) =
+        runtime.willReturnAfterShow(player, screen, false)
     override fun close(player: org.bukkit.entity.Player) = runtime.close(player)
     override fun close() = runtime.close()
 }

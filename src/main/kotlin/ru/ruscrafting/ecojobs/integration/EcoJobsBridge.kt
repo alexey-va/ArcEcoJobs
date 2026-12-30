@@ -1,6 +1,8 @@
 package ru.ruscrafting.ecojobs.integration
 
 import com.willfp.eco.core.Eco
+import com.willfp.eco.core.data.PlayerProfile
+import com.willfp.eco.core.data.keys.PersistentDataKey
 import com.willfp.ecojobs.api.activeJobs
 import com.willfp.ecojobs.api.canJoinJob
 import com.willfp.ecojobs.api.getJobLevel
@@ -26,15 +28,12 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.java.JavaPlugin
 import ru.arc.core.BoundedAsyncExecutor
 import ru.arc.core.BudgetedTaskQueue
+import ru.arc.core.LifecycleTaskScope
 import ru.arc.paper.player.PaperOfflinePlayerData
 import ru.ruscrafting.ecojobs.config.AddonSettings
-import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.logging.Level
-
-data class RankingEntry(val uuid: UUID, val name: String, val level: Int, val xp: Double)
+import java.util.concurrent.CancellationException
 
 enum class JobJoinBlock { LOCKED, FULL, PRICE, UNAVAILABLE }
 
@@ -68,22 +67,15 @@ class EcoJobsBridge(
     private val offlineData: PaperOfflinePlayerData,
     private val settings: () -> AddonSettings,
 ) {
-    private data class CachedRankings(
-        val validUntil: Instant,
-        val rankings: Map<String, List<RankingEntry>>,
-    )
-
-    internal data class PlayerRef(val uuid: UUID, val name: String)
+    internal data class JobKeys(val id: String, val level: PersistentDataKey<Int>, val xp: PersistentDataKey<Double>)
+    internal data class PlayerRef(val uuid: UUID, val name: String, val texture: HeadTexture? = null)
 
     private val legacyAmpersand = LegacyComponentSerializer.legacyAmpersand()
     private val legacySection = LegacyComponentSerializer.legacySection()
-    @Volatile
-    private var leaderboardCache: CachedRankings? = null
+    private val leaderboards = JobLeaderboards(plugin.logger, ::loadLeaderboards)
     private var huntFilterJob: Job? = null
     private var huntFilters = emptyList<com.willfp.libreforge.filters.FilterList>()
-    private var leaderboardBuildInFlight = false
-    private var leaderboardCallbacks = mutableListOf<(Result<Unit>) -> Unit>()
-    private val closed = AtomicBoolean()
+    @Volatile private var closed = false
 
     fun jobs(): List<Job> = Jobs.values().sortedBy(Job::id)
     fun job(id: String?): Job? = Jobs.getByID(id?.lowercase())
@@ -161,85 +153,56 @@ class EcoJobsBridge(
             .filter(String::isNotBlank)
             .map(::legacy)
 
-    fun rankings(job: Job?): List<RankingEntry>? {
-        val cache = validRankings() ?: return null
-        return cache[rankingKey(job)].orEmpty()
-    }
+    fun rankings(job: Job?): List<RankingEntry>? = leaderboards[job?.id]?.entries
+    fun rank(player: OfflinePlayer, job: Job?): Int? = leaderboards[job?.id]?.rank(player.uniqueId)
+    fun rankingsFailed(): Boolean = leaderboards.failed
+    fun startLeaderboards(scope: LifecycleTaskScope, changed: () -> Unit) =
+        leaderboards.start(scope, settings().leaderboardCache, changed)
 
-    fun rank(player: OfflinePlayer, job: Job?): Int? {
-        val index = rankings(job)?.indexOfFirst { it.uuid == player.uniqueId } ?: return null
-        return if (index < 0) null else index + 1
-    }
-
-    fun prepareLeaderboards(callback: (Result<Unit>) -> Unit = {}) {
-        check(Bukkit.isPrimaryThread()) { "Leaderboard preparation must be requested from the server thread" }
-        if (validRankings() != null) {
-            notifyCallback(callback, Result.success(Unit))
-            return
-        }
-        leaderboardCallbacks += callback
-        if (leaderboardBuildInFlight) return
-
-        leaderboardBuildInFlight = true
-        val jobs = jobs()
-        val startedAt = System.nanoTime()
-        captureLeaderboardPlayers().thenCompose { players -> worker.submit {
-            players.size to buildRankings(jobs, players)
-        } }.whenComplete { built, failure ->
-            nativeWork.call({ !closed.get() }) {
-                leaderboardBuildInFlight = false
-                val completion = if (failure != null) Result.failure(failure) else runCatching {
-                    val (playerCount, rankings) = requireNotNull(built)
-                    leaderboardCache = CachedRankings(Instant.now().plus(settings().leaderboardCache), rankings)
-                    val elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000
-                    plugin.logger.info(
-                        "Leaderboard cache refreshed asynchronously for $playerCount profiles and ${jobs.size} jobs in ${elapsedMillis}ms",
-                    )
-                    Unit
-                }
-                if (completion.isFailure) {
-                    plugin.logger.log(Level.WARNING, "Could not refresh the ArcEcoJobs leaderboard cache", completion.exceptionOrNull())
-                }
-                val callbacks = leaderboardCallbacks.iterator()
-                leaderboardCallbacks = mutableListOf()
-                nativeWork.submit({ !closed.get() }) {
-                    if (!callbacks.hasNext()) true else { notifyCallback(callbacks.next(), completion); false }
-                }
-            }.thenCompose { it }.whenComplete { _, publicationFailure ->
-                if (publicationFailure != null && !closed.get()) {
-                    plugin.logger.log(Level.WARNING, "Could not finish the ArcEcoJobs leaderboard refresh", publicationFailure)
-                }
-            }
+    private fun loadLeaderboards(current: () -> Boolean, previous: Rankings?): CompletableFuture<Rankings> {
+        val keys = jobs().map { JobKeys(it.id, it.levelKey, it.xpKey) }
+        check(keys.isNotEmpty()) { "EcoJobs has no jobs ready" }
+        return captureLeaderboardPlayers(current).thenCompose { players ->
+            worker.submit { buildRankings(keys, players, current, previous, Eco.get()::loadPlayerProfile) }
         }
     }
 
-    internal fun captureLeaderboardPlayers(): CompletableFuture<List<PlayerRef>> {
+    internal fun captureLeaderboardPlayers(current: () -> Boolean = { !closed }): CompletableFuture<List<PlayerRef>> {
         val online = linkedMapOf<UUID, String>()
         val players = Bukkit.getOnlinePlayers().iterator()
-        return nativeWork.submit({ !closed.get() }) {
+        return nativeWork.submit(current) {
             if (!players.hasNext()) true else {
                 val player = players.next()
                 online[player.uniqueId] = player.name
                 false
             }
         }.thenCompose { worker.submit { offlineData.listPlayerIds() + online.keys } }
-            .thenCompose { ids -> nativeWork.call({ !closed.get() }) {
+            .thenCompose { ids -> nativeWork.call(current) {
                 val pending = ids.iterator()
                 val cachedNames = linkedMapOf<UUID, String>()
-                nativeWork.submit({ !closed.get() }) {
+                val textures = mutableMapOf<UUID, HeadTexture>()
+                nativeWork.submit(current) {
                     if (!pending.hasNext()) true else {
                         val id = pending.next()
-                        @Suppress("DEPRECATION")
-                        val name = Bukkit.getOfflinePlayer(id).playerProfile.name
-                        name?.takeIf(String::isNotEmpty)?.let { cachedNames[id] = it }
+                        // Local profile only. Never complete a profile or resolve an offline name on this thread.
+                        val profile = Bukkit.getOfflinePlayer(id).playerProfile
+                        profile.name?.takeIf(String::isNotEmpty)?.let { cachedNames[id] = it }
+                        profile.properties.firstOrNull { it.name == "textures" }?.let {
+                            textures[id] = HeadTexture(it.value, it.signature)
+                        }
                         false
                     }
                 }.thenCompose { worker.submit {
-                    val persisted = offlineData.names(ids.filter { it !in cachedNames && it !in online })
-                    if (persisted.failures.isNotEmpty()) {
-                        plugin.logger.warning("Could not read ${persisted.failures.size} offline player names; UUIDs remain in the leaderboard population")
+                    val persisted = mutableMapOf<UUID, String?>()
+                    var failures = 0
+                    ids.asSequence().filter { it !in cachedNames && it !in online }.chunked(128).forEach { batch ->
+                        if (!current()) throw CancellationException()
+                        val names = offlineData.names(batch)
+                        failures += names.failures.size
+                        persisted.putAll(names.names)
                     }
-                    ids.map { id -> PlayerRef(id, online[id] ?: cachedNames[id] ?: persisted.names[id] ?: id.toString().take(8)) }
+                    if (failures != 0) plugin.logger.warning("Could not read $failures saved names, using short UUIDs for the leaderboard")
+                    ids.map { id -> PlayerRef(id, online[id] ?: cachedNames[id] ?: persisted[id] ?: id.toString().take(8), textures[id]) }
                 } }
             }.thenCompose { it } }
     }
@@ -274,48 +237,54 @@ class EcoJobsBridge(
         job.id.takeUnless { actions.isNotEmpty() && actions.all { guard == it.getString("filters.is_expression_true") } }
     }
 
-    fun invalidateLeaderboards() {
-        leaderboardCache = null
-    }
-
     fun shutdown() {
-        closed.set(true)
-        leaderboardBuildInFlight = false
-        leaderboardCallbacks.clear()
-        leaderboardCache = null
+        closed = true
+        leaderboards.close()
     }
 
-    private fun validRankings(): Map<String, List<RankingEntry>>? = leaderboardCache
-        ?.takeIf { it.validUntil.isAfter(Instant.now()) }
-        ?.rankings
-
-    private fun buildRankings(jobs: List<Job>, players: List<PlayerRef>): Map<String, List<RankingEntry>> {
-        val byJob = jobs.associate { it.id to mutableListOf<RankingEntry>() }.toMutableMap()
+    internal fun buildRankings(
+        jobs: List<JobKeys>, players: List<PlayerRef>, current: () -> Boolean, previous: Rankings?,
+        loadProfile: (UUID) -> PlayerProfile,
+    ): Rankings {
+        val byJob = jobs.associate { it.id to mutableListOf<RankingEntry>() }
         val global = mutableListOf<RankingEntry>()
+        var failures = 0
         players.forEach { player ->
-            val profile = Eco.get().loadPlayerProfile(player.uuid)
+            if (!current()) throw CancellationException()
+            // Read a whole profile before appending any row. One failed job must not skew its total.
+            val scores = try {
+                val profile = loadProfile(player.uuid)
+                jobs.map { job ->
+                    val level = profile.read(job.level)
+                    val xp = profile.read(job.xp)
+                    if (level > 1 || xp > 0.0) RankingEntry(player.uuid, player.name, level, xp, player.texture) else null
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException || failure is InterruptedException) throw failure
+                failures++
+                jobs.map { previous?.get(it.id)?.entry(player.uuid) }
+            }
             var totalLevel = 0
             var totalXp = 0.0
-            var progressed = false
-            jobs.forEach { job ->
-                val level = profile.read(job.levelKey)
-                val xp = profile.read(job.xpKey)
-                if (level > 1 || xp > 0.0) {
-                    progressed = true
-                    byJob.getValue(job.id) += RankingEntry(player.uuid, player.name, level, xp)
-                    totalLevel += level
-                    totalXp += xp
+            scores.forEachIndexed { index, score ->
+                if (score != null) {
+                    byJob.getValue(jobs[index].id) += score
+                    totalLevel += score.level
+                    totalXp += score.xp
                 }
             }
-            if (progressed) global += RankingEntry(player.uuid, player.name, totalLevel, totalXp)
+            if (totalLevel != 0 || totalXp != 0.0) {
+                global += RankingEntry(player.uuid, player.name, totalLevel, totalXp, player.texture)
+            }
         }
-        val result = linkedMapOf<String, List<RankingEntry>>()
-        jobs.forEach { job -> result[job.id] = byJob.getValue(job.id).sortedWith(RANKING_ORDER) }
-        result[GLOBAL] = global.sortedWith(RANKING_ORDER)
-        return result
+        check(players.isEmpty() || failures < players.size) { "All Eco profile reads failed" }
+        if (failures > 0) plugin.logger.warning("Job rankings reused the last available scores for $failures unreadable profiles")
+        return buildMap {
+            byJob.forEach { (id, entries) -> put(id, JobRanking(entries)) }
+            put(null, JobRanking(global))
+        }
     }
 
-    private fun rankingKey(job: Job?): String = job?.id ?: GLOBAL
     private fun participates(player: OfflinePlayer, job: Job): Boolean =
         active(player, job) || level(player, job) > 1 || xp(player, job) > 0.0
 
@@ -335,18 +304,5 @@ class EcoJobsBridge(
         }
         huntFilters = compiled
         huntFilterJob = slayer
-    }
-
-    private fun notifyCallback(callback: (Result<Unit>) -> Unit, result: Result<Unit>) {
-        runCatching { callback(result) }.onFailure { failure ->
-            plugin.logger.log(Level.WARNING, "An ArcEcoJobs leaderboard callback failed", failure)
-        }
-    }
-
-    companion object {
-        private const val GLOBAL = "__global__"
-        private val RANKING_ORDER = compareByDescending<RankingEntry> { it.level }
-            .thenByDescending { it.xp }
-            .thenBy { it.name.lowercase() }
     }
 }

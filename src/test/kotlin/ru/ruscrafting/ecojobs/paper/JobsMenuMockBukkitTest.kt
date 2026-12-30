@@ -36,6 +36,12 @@ import com.willfp.eco.core.price.Price
 import com.willfp.eco.core.price.impl.PriceEconomy
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TranslatableComponent
+import net.kyori.adventure.text.ObjectComponent
+import net.kyori.adventure.text.`object`.PlayerHeadObjectContents
+import ru.ruscrafting.ecojobs.integration.RankingEntry
+import ru.arc.core.BudgetedTaskQueue
+import ru.arc.core.LifecycleTaskScope
+import ru.arc.core.TestTaskScheduler
 import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Bukkit
@@ -893,7 +899,112 @@ class JobsMenuMockBukkitTest : StringSpec({
         }
     }
 
-    "rankings and boosts retain details and preset issuance rechecks permission at click time" {
+    "rankings show heads and scores inline, keep the same visit across pages and return to the selector" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            menuHarness(paper, JobsMenuPresentation.DIALOG, languageFolder = operatorLocales("classic")) { _, screen -> screens += screen }.use { h ->
+                fun click(id: String) {
+                    screens.last().buttons.single { it.id.value == id }.onClick.handle(mockk(relaxed = true))
+                }
+                val rankings = (1..10).map { index ->
+                    if (index == 3) RankingEntry(h.player.uniqueId, h.player.name, 98, 102.5)
+                    else RankingEntry(java.util.UUID.randomUUID(), if (index == 1) "LongPlayerName99" else "Player$index", 101 - index, 100.0)
+                }
+                every { h.ecoJobs.rankings(null) } returns rankings
+                every { h.ecoJobs.rank(h.player, null) } returns 3
+                h.menu.openRoot(h.player)
+                click("leaderboard")
+                repeat(3) {
+                    click("global")
+                    val board = screens.last()
+                    board.buttons.map { it.id.value } shouldBe listOf("next")
+                    board.body.first().text.heads().map { it.id() } shouldBe rankings.take(8).map { it.uuid }
+                    board.body.first().text.textDescendants().any { it.font() == Key.key("arc:dialog_panel_navy") } shouldBe true
+                    board.body.first().text.textDescendants().all { it.insertion() == null } shouldBe true
+                    caption(board.body.first().text).contains("LongPlayerName99") shouldBe true
+                    plain(board.body.last().text).contains("Ваше место #3") shouldBe true
+                    click("next")
+                    screens.last().body.first().text.heads().map { it.id() } shouldBe rankings.takeLast(2).map { it.uuid }
+                    caption(screens.last().body.first().text).contains("#9") shouldBe true
+                    screens.last().exitButton!!.onClick.handle(mockk(relaxed = true))
+                    screens.last().id shouldBe "ecojobs.leaderboard-selector"
+                }
+                screens.last().exitButton!!.onClick.handle(mockk(relaxed = true))
+                screens.last().id shouldBe "ecojobs.main"
+                verify(exactly = 0) { h.player.closeDialog() }
+                verify(exactly = 0) { h.ecoJobs.captureLeaderboardPlayers(any()) }
+            }
+        }
+    }
+
+    "inventory rankings update actual skulls in place and keep the self card for an empty table" {
+        MockBukkitTestRuntime.open().use { paper ->
+            menuHarness(paper).use { h ->
+                val scheduler = TestTaskScheduler()
+                LifecycleTaskScope(scheduler).use { scope ->
+                    BudgetedTaskQueue(scope).use { queue ->
+                        every { h.ecoJobs.rankings(null) } returns emptyList()
+                        h.menu.open(h.player, JobsView.Leaderboard(null, 1, JobsView.Main))
+                        val inventory = h.player.openInventory.topInventory
+                        inventory.getItem(49)?.type shouldBe Material.NAME_TAG
+                        val score = RankingEntry(java.util.UUID.randomUUID(), "Builder", 20, 85.0)
+                        every { h.ecoJobs.rankings(null) } returns listOf(score)
+                        h.menu.refreshLeaderboards(queue)
+                        scheduler.tick(2)
+                        paper.performTicks(2)
+                        (h.player.openInventory.topInventory === inventory) shouldBe true
+                        val item = requireNotNull(inventory.getItem(10))
+                        item.type shouldBe Material.PLAYER_HEAD
+                        (item.itemMeta as org.bukkit.inventory.meta.SkullMeta).playerProfile?.id shouldBe score.uuid
+                        inventory.assertNamedSurfacesAreNonItalic()
+                        verify(exactly = 0) { h.ecoJobs.captureLeaderboardPlayers(any()) }
+                    }
+                }
+            }
+        }
+    }
+
+    "open ranking visits progress from warming to failed to current without replacing an unchanged or dismissed page" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            menuHarness(paper, JobsMenuPresentation.DIALOG) { _, screen -> screens += screen }.use { h ->
+                val scheduler = TestTaskScheduler()
+                LifecycleTaskScope(scheduler).use { scope ->
+                    BudgetedTaskQueue(scope).use { queue ->
+                        fun update() {
+                            h.menu.refreshLeaderboards(queue)
+                            scheduler.tick(2)
+                        }
+                        val job = mockJob(h)
+                        val card = JobsView.JobCard("miner", JobsView.Main)
+                        h.openDialog(card)
+                        screens.last().buttons.single { it.id.value == "leaderboard" }.onClick.handle(mockk(relaxed = true))
+                        plain(screens.last().body.single().text).contains("Готовим первый рейтинг") shouldBe true
+                        every { h.ecoJobs.rankingsFailed() } returns true
+                        update()
+                        plain(screens.last().body.single().text).contains("временно недоступен") shouldBe true
+                        every { h.ecoJobs.rankings(job) } returns emptyList()
+                        update()
+                        plain(screens.last().body.single().text).contains("Рейтинг пока пуст") shouldBe true
+                        val score = RankingEntry(java.util.UUID.randomUUID(), "Player", 23, 45.0)
+                        every { h.ecoJobs.rankings(job) } returns listOf(score)
+                        update()
+                        screens.last().body.first().text.heads().single().id() shouldBe score.uuid
+                        val before = screens.size
+                        update()
+                        screens.size shouldBe before
+                        h.menu.refreshLeaderboards(queue)
+                        screens.last().exitButton!!.onClick.handle(mockk(relaxed = true))
+                        scheduler.tick(2)
+                        screens.last().id shouldBe "ecojobs.job"
+                        verify(exactly = 0) { h.ecoJobs.captureLeaderboardPlayers(any()) }
+                    }
+                }
+            }
+        }
+    }
+
+    "boosts retain details and preset issuance rechecks permission at click time" {
         MockBukkitTestRuntime.open().use { paper ->
             val screens = mutableListOf<PaperDialogScreen>()
             menuHarness(paper, JobsMenuPresentation.DIALOG) { _, screen -> screens += screen }.use { h ->
@@ -901,21 +1012,10 @@ class JobsMenuMockBukkitTest : StringSpec({
                     (screens.last().buttons + listOfNotNull(screens.last().exitButton)).single { it.id.value == id }.onClick.handle(mockk(relaxed = true))
                     paper.performTicks(1)
                 }
-                val rankings = (1..10).map { index -> ru.ruscrafting.ecojobs.integration.RankingEntry(
-                    java.util.UUID.randomUUID(), "Player$index", 101 - index, 100.0,
-                ) }
-                every { h.ecoJobs.rankings(null) } returns rankings
-                h.openDialog(JobsView.Leaderboard(null, 1, JobsView.Main))
-                screens.last().buttons.count { it.id.value.startsWith("info_content_") } shouldBe 8
-                click("info_content_0")
-                plain(screens.last().title).contains("Player1") shouldBe true
-                click("detail_back")
-                click("next")
-                screens.last().buttons.count { it.id.value.startsWith("info_content_") } shouldBe 2
                 val boost = ru.ruscrafting.ecojobs.domain.BoostInstance(java.util.UUID.randomUUID(),
                     BoostType.XP, 150, setOf("all"), Instant.now().plusSeconds(3600))
                 every { h.boosts.active(h.player) } returns listOf(boost)
-                h.menu.open(h.player, JobsView.Boosts(null, 1, JobsView.Main))
+                h.openDialog(JobsView.Boosts(null, 1, JobsView.Main))
                 screens.last().buttons.isEmpty() shouldBe true
                 screens.last().body.joinToString { plain(it.text) }.contains("Все профессии") shouldBe true
                 val project = Path.of(System.getProperty("arcecojobs.projectDir"))
@@ -1259,6 +1359,9 @@ private fun coinPrice(value: () -> Double, affordable: () -> Boolean = { true })
         every { identifier } returns "eco:economy"
     }, "")
 
+private fun Component.heads(): List<PlayerHeadObjectContents> =
+    listOfNotNull((this as? ObjectComponent)?.contents() as? PlayerHeadObjectContents) + children().flatMap { it.heads() }
+
 private fun Component.textDescendants(): List<net.kyori.adventure.text.TextComponent> =
     listOfNotNull(this as? net.kyori.adventure.text.TextComponent) + children().flatMap { it.textDescendants() }
 
@@ -1499,8 +1602,14 @@ private fun captureDialog(screen: PaperDialogScreen) {
     yaml.set("name", mini.serialize(screen.title))
     yaml.set("external_title", mini.serialize(screen.externalTitle))
     yaml.set("columns", screen.columns)
+    // MiniMessage cannot serialize Adventure objects. Only the offline export gets the pack's
+    // generic player icon (9px advance minus 1px). Assertions inspect the live screen above.
+    fun preview(node: Component): Component = if ((node as? ObjectComponent)?.contents() is PlayerHeadObjectContents) {
+        Component.text(Character.toString(0x10A000) + Character.toString(0xFA200))
+            .font(Key.key("arc:dialog_field_icons")).color(net.kyori.adventure.text.format.NamedTextColor.WHITE)
+    } else node.children(node.children().map(::preview))
     screen.body.forEachIndexed { i, body ->
-        yaml.set("body.row_$i.text", mini.serialize(body.text))
+        yaml.set("body.row_$i.text", mini.serialize(if (screen.id == "ecojobs.leaderboard") preview(body.text) else body.text))
         yaml.set("body.row_$i.width", body.width)
     }
     screen.inputs.forEach { field ->

@@ -315,7 +315,7 @@ async function runScenario (bot, config) {
       record(results, 'admin reload', 'configuration reload returns to the admin menu', state,
         /management|Управление/i.test(state.title) && hasSlot(state, 20))
 
-      const coldLeaderboardStartedAt = Date.now()
+      const leaderboardStartedAt = Date.now()
       window = await openJobs(bot)
       window = await clickNext(bot, 24)
       window = await clickNext(bot, 4)
@@ -323,9 +323,9 @@ async function runScenario (bot, config) {
         window = await waitForCurrentWindow(bot, (candidate) => hasSlot(candidate, 49))
       }
       state = snapshot(window)
-      state.rebuildMs = Date.now() - coldLeaderboardStartedAt
-      record(results, 'cold leaderboard refresh', 'invalidated ranking refreshes in the background within 10 s', state,
-        hasSlot(state, 49) && state.rebuildMs < 10000)
+      state.openMs = Date.now() - leaderboardStartedAt
+      record(results, 'leaderboard after reload', 'the last completed ranking is available after reload within 10 s', state,
+        hasSlot(state, 49) && state.openMs < 10000)
     }
 
     window = await openJobs(bot)

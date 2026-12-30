@@ -1,5 +1,6 @@
 package ru.ruscrafting.ecojobs.paper
 
+import com.destroystokyo.paper.profile.ProfileProperty
 import com.willfp.ecojobs.jobs.Job
 import net.luckperms.api.LuckPerms
 import net.kyori.adventure.text.Component
@@ -20,6 +21,7 @@ import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.SkullMeta
 import org.bukkit.plugin.java.JavaPlugin
+import ru.arc.core.BudgetedTaskQueue
 import ru.arc.core.BukkitTaskScheduler
 import ru.arc.core.LifecycleTaskScope
 import ru.arc.core.whenCompleteSync
@@ -44,6 +46,7 @@ import ru.ruscrafting.ecojobs.integration.EcoJobsBridge
 import ru.ruscrafting.ecojobs.integration.JobCost
 import ru.ruscrafting.ecojobs.integration.JobJoinBlock
 import ru.ruscrafting.ecojobs.integration.JobMembership
+import ru.ruscrafting.ecojobs.integration.RankingEntry
 import ru.ruscrafting.ecojobs.shop.BoosterShopService
 import ru.ruscrafting.ecojobs.shop.PurchaseResult
 import ru.ruscrafting.ecojobs.shop.PlayerShopDeliveryGateway
@@ -154,6 +157,7 @@ class JobsMenu(
         val view: JobsView,
         val frame: PaperMenuFrame,
         val membership: JobMembership? = null,
+        val leaderboard: LeaderboardPage? = null,
         var detailSlot: Int? = null,
         var revision: Long = 0,
         var processing: Boolean = false,
@@ -291,7 +295,7 @@ class JobsMenu(
                         player,
                         view,
                         slot,
-                        pageCount(ecoJobs.rankings(view.jobId?.let(ecoJobs::job))?.size ?: 0, leaderboardPageSize(player)),
+                        expected.leaderboard?.pages ?: 1,
                     )
                     is JobsView.Boosts -> clickPaged(player, view, slot, pageCount(applicableBoosts(player, view.jobId).size, content(view, player).size))
                     is JobsView.Help -> if (slot == element(view, "back")) open(player, view.back)
@@ -845,62 +849,76 @@ class JobsMenu(
         clickPaged(player, view, slot, pageCount(ecoJobs.jobs().size, content.size))
     }
 
-    private fun openLeaderboard(player: Player, view: JobsView.Leaderboard) {
-        val job = view.jobId?.let(ecoJobs::job)
-        if (view.jobId != null && job == null) return open(player, view.back)
-        val titlePath = if (job == null) "menu.leaderboard.title-global" else "menu.leaderboard.title-job"
-        val titleValues = mapOf("job" to (job?.let(ecoJobs::name)?.let(::titleText) ?: Component.empty()))
-        val rankings = ecoJobs.rankings(job)
-        if (rankings == null) {
-            val loadingView = view.copy(page = view.page.coerceAtLeast(1))
-            val inventory = inventory(player, loadingView, titlePath, titleValues)
-            inventory.setItem(element(loadingView, "status"), item(settings().guiItems["leaderboard-loading"], player, "menu.leaderboard.loading-name", "menu.leaderboard.loading-lore"))
-            navigation(inventory, player, loadingView, 1, 1)
-            show(player, loadingView, inventory)
-            val expected = activeFrames[player.uniqueId]
-            ecoJobs.prepareLeaderboards { result ->
-                if (!player.isOnline || activeFrames[player.uniqueId] !== expected) return@prepareLeaderboards
-                if (result.isSuccess) open(player, loadingView) else openLeaderboardFailure(player, loadingView, titlePath, titleValues)
+    /** Refresh only existing visits, one viewer per native step. An old callback cannot reopen a closed board. */
+    internal fun refreshLeaderboards(nativeWork: BudgetedTaskQueue) {
+        val viewers = activeFrames.filterValues { it.view is JobsView.Leaderboard }.iterator()
+        if (!viewers.hasNext()) return
+        val token = callbacks.token()
+        nativeWork.submit({ callbacks.isCurrent(token) }) {
+            val (id, expected) = viewers.next()
+            val player = Bukkit.getPlayer(id)
+            if (player != null && player.isOnline && activeFrames[id] === expected && id !in pendingClicks) {
+                try {
+                    if (player.hasPermission("arcecojobs.use")) openLeaderboard(player, expected.view as JobsView.Leaderboard, expected)
+                    else dismiss(player)
+                } catch (failure: RuntimeException) {
+                    plugin.logger.warning("Could not refresh a job ranking view (${failure.javaClass.simpleName})")
+                }
             }
-            return
+            !viewers.hasNext()
         }
-        val pageSize = leaderboardPageSize(player)
-        val pages = pageCount(rankings.size, pageSize)
-        val currentView = view.copy(page = view.page.coerceIn(1, pages))
-        val content = content(currentView, player)
-        require(pageSize <= content.size) { "leaderboards.entries-per-page exceeds configured leaderboard content region" }
-        val inventory = inventory(player, currentView, titlePath, titleValues)
-        rankings.page(currentView.page, pageSize).forEachIndexed { index, entry ->
-            val rank = (currentView.page - 1) * pageSize + index + 1
-            inventory.setItem(content[index], playerHead(entry.uuid, entry.name, player, "menu.leaderboard.entry-name", if (job == null) "menu.leaderboard.entry-global-lore" else "menu.leaderboard.entry-job-lore", mapOf(
-                "rank_color" to rankLabel(rank),
-                "rank" to text(rank),
-                "player" to text(entry.name),
-                "level" to text(entry.level),
-                "xp" to text(number.format(entry.xp)),
-            )))
-        }
-        val own = rankings.firstOrNull { it.uuid == player.uniqueId }
-        inventory.setItem(element(currentView, "self"), item(settings().guiItems["leaderboard-self"], player, "menu.leaderboard.self-name", "menu.leaderboard.self-lore", mapOf(
-            "rank" to text(ecoJobs.rank(player, job)?.toString() ?: "—"),
-            "level" to text(own?.level ?: 0),
-            "xp" to text(number.format(own?.xp ?: 0.0)),
-        )))
-        if (rankings.isEmpty()) inventory.setItem(element(currentView, "status"), item(settings().guiItems["empty"], player, "menu.leaderboard.empty-name", "menu.leaderboard.empty-lore"))
-        navigation(inventory, player, currentView, currentView.page, pages)
-        show(player, currentView, inventory)
     }
 
-    private fun openLeaderboardFailure(
-        player: Player,
-        view: JobsView.Leaderboard,
-        titlePath: String,
-        titleValues: Map<String, Component>,
-    ) {
-        val inventory = inventory(player, view, titlePath, titleValues)
-        inventory.setItem(element(view, "status"), item(settings().guiItems["leaderboard-failed"], player, "menu.leaderboard.failed-name", "menu.leaderboard.failed-lore"))
-        navigation(inventory, player, view, 1, 1)
-        show(player, view, inventory)
+    private fun openLeaderboard(player: Player, view: JobsView.Leaderboard, refreshing: ActiveFrame? = null) {
+        val job = view.jobId?.let(ecoJobs::job)
+        if (view.jobId != null && job == null) return open(player, view.back)
+        val rankings = ecoJobs.rankings(job)
+        val pageSize = leaderboardPageSize(player)
+        val pages = pageCount(rankings?.size ?: 0, pageSize)
+        val currentView = view.copy(page = view.page.coerceIn(1, pages))
+        val start = (currentView.page - 1) * pageSize
+        val ownRank = ecoJobs.rank(player, job)
+        val page = LeaderboardPage(
+            firstRank = start + 1,
+            entries = rankings?.subList(start, minOf(start + pageSize, rankings.size))?.toList().orEmpty(),
+            ownRank = ownRank,
+            own = ownRank?.let { rankings?.getOrNull(it - 1) },
+            pages = pages,
+            status = when {
+                rankings == null -> if (ecoJobs.rankingsFailed()) "failed" else "loading"
+                rankings.isEmpty() -> "empty"
+                else -> null
+            },
+        )
+        if (refreshing?.leaderboard == page) return
+        val titlePath = if (job == null) "menu.leaderboard.title-global" else "menu.leaderboard.title-job"
+        val titleValues = mapOf("job" to (job?.let(ecoJobs::name)?.let(::titleText) ?: Component.empty()))
+        val inventory = inventory(player, currentView, titlePath, titleValues)
+        if (page.status != null) {
+            val icon = if (page.status == "empty") "empty" else "leaderboard-${page.status}"
+            inventory.setItem(element(currentView, "status"), item(settings().guiItems[icon], player,
+                "menu.leaderboard.${page.status}-name", "menu.leaderboard.${page.status}-lore"))
+        }
+        if (!usesDialog(player) && rankings != null) {
+            val content = content(currentView, player)
+            require(pageSize <= content.size) { "leaderboards.entries-per-page exceeds configured leaderboard content region" }
+            page.entries.forEachIndexed { index, entry ->
+                val rank = page.firstRank + index
+                inventory.setItem(content[index], playerHead(entry, player, "menu.leaderboard.entry-name",
+                    if (job == null) "menu.leaderboard.entry-global-lore" else "menu.leaderboard.entry-job-lore", mapOf(
+                        "rank_color" to rankLabel(rank), "rank" to text(rank), "player" to text(entry.name),
+                        "level" to text(entry.level), "xp" to text(number.format(entry.xp)),
+                    )))
+            }
+            inventory.setItem(element(currentView, "self"), item(settings().guiItems["leaderboard-self"], player,
+                "menu.leaderboard.self-name", "menu.leaderboard.self-lore", mapOf(
+                    "rank" to text(ownRank ?: "—"), "level" to text(page.own?.level ?: 0),
+                    "xp" to text(number.format(page.own?.xp ?: 0.0)),
+                )))
+        }
+        navigation(inventory, player, currentView, currentView.page, pages)
+        if (refreshing != null) replaceFrame(player, view, currentView, inventory, page)
+        else show(player, currentView, inventory, leaderboard = page)
     }
 
     private fun openBoosts(player: Player, view: JobsView.Boosts) {
@@ -1238,12 +1256,15 @@ class JobsMenu(
         )
     }
 
-    private fun show(player: Player, view: JobsView, frame: PaperMenuFrame, membership: JobMembership? = null) {
+    private fun show(
+        player: Player, view: JobsView, frame: PaperMenuFrame, membership: JobMembership? = null,
+        leaderboard: LeaderboardPage? = null,
+    ) {
         val presentation = presentations.getValue(player.uniqueId)
         if (presentation == JobsMenuPresentation.DIALOG) {
             // DialogAfterAction.NONE keeps the client screen open across navigation and refreshes.
             // closeInventory here would send close_window and recenter the mouse on every click.
-            val active = ActiveFrame(view, frame, membership)
+            val active = ActiveFrame(view, frame, membership, leaderboard)
             activeFrames[player.uniqueId] = active
             showDialog(player, active)
         } else {
@@ -1256,7 +1277,7 @@ class JobsMenu(
                 inventoryTransitions -= player.uniqueId
             }
             presentations[player.uniqueId] = presentation
-            activeFrames[player.uniqueId] = ActiveFrame(view, frame, membership)
+            activeFrames[player.uniqueId] = ActiveFrame(view, frame, membership, leaderboard)
             menuRuntime.open(player, JobsMenuLayouts.menu(view)) {
                 val active = activeFrames[player.uniqueId] ?: ActiveFrame(view, frame)
                 active.frame.content { slot, _ -> dispatchClick(player, active.view, slot) }
@@ -1274,6 +1295,7 @@ class JobsMenu(
             historyReturns = { dialogs.willReturnAfterShow(player, it) },
             direct = isDirectEntry(player.uniqueId, active.view),
             processing = active.processing,
+            leaderboard = active.leaderboard,
             careers = if (active.view == JobsView.Main) {
                 // Keep larger, operator-defined catalogs on the paged path.
                 ecoJobs.jobs().takeIf { it.size <= 12 }.orEmpty().map { job ->
@@ -1452,9 +1474,11 @@ class JobsMenu(
         }
     }
 
-    private fun replaceFrame(player: Player, expected: JobsView, next: JobsView, frame: PaperMenuFrame) {
+    private fun replaceFrame(
+        player: Player, expected: JobsView, next: JobsView, frame: PaperMenuFrame, leaderboard: LeaderboardPage? = null,
+    ) {
         if (activeFrames[player.uniqueId]?.view != expected) return
-        val active = ActiveFrame(next, frame)
+        val active = ActiveFrame(next, frame, leaderboard = leaderboard)
         activeFrames[player.uniqueId] = active
         if (usesDialog(player)) showDialog(player, active) else menuRuntime.session(player)?.refresh()
     }
@@ -1555,14 +1579,15 @@ class JobsMenu(
     ): ItemStack = playerHead(player as OfflinePlayer, player, namePath, lorePath, values)
 
     private fun playerHead(
-        uuid: java.util.UUID,
-        name: String,
+        entry: RankingEntry,
         audience: Player,
         namePath: String,
         lorePath: String,
         values: Map<String, Component>,
     ): ItemStack = item(Material.PLAYER_HEAD, audience, namePath, lorePath, values).apply {
-        editMeta(SkullMeta::class.java) { it.setOwnerProfile(Bukkit.createPlayerProfile(uuid, name.take(16))) }
+        val profile = Bukkit.createProfileExact(entry.uuid, entry.name.take(16))
+        entry.texture?.let { profile.setProperty(ProfileProperty("textures", it.value, it.signature)) }
+        editMeta(SkullMeta::class.java) { it.playerProfile = profile }
     }
 
     private fun boostItem(player: Player, boost: BoostInstance): ItemStack = item(
@@ -1591,13 +1616,6 @@ class JobsMenu(
     private fun text(value: Any?): Component = locale.text(value)
     private fun titleText(value: Component): Component = Component.text(plain.serialize(value))
     private fun formatMultiplier(multiplier: Double): String = Multipliers.format(Multipliers.toBasisPoints(multiplier))
-    private fun rankLabel(rank: Int): Component = Component.text("#$rank", when (rank) {
-        1 -> NamedTextColor.GOLD
-        2 -> NamedTextColor.GRAY
-        3 -> NamedTextColor.RED
-        else -> NamedTextColor.DARK_GRAY
-    })
-
     private fun levelPage(level: Int, view: JobsView.Levels, player: Player): Int =
         ((level.coerceAtLeast(1) - 1) / content(view, player).size) + 1
     private fun pageCount(size: Int, pageSize: Int): Int = ceil(size.coerceAtLeast(1) / pageSize.toDouble()).toInt().coerceAtLeast(1)

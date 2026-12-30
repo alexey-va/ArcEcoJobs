@@ -1,5 +1,7 @@
 package ru.ruscrafting.ecojobs.integration
 
+import com.willfp.eco.core.data.PlayerProfile
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -21,6 +23,37 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
 
 class EcoJobsBridgeTest : FreeSpec({
+    "one unreadable profile preserves all its previous jobs while its neighbor progresses" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val plugin = paper.createSimplePlugin("EcoJobsRankingTest")
+            val jobs = listOf("miner", "farmer").map { EcoJobsBridge.JobKeys(it, mockk(), mockk()) }
+            val players = listOf("Anna", "Boris", "New").map { EcoJobsBridge.PlayerRef(UUID.randomUUID(), it) }
+            val profiles = players.mapIndexed { index, player ->
+                player.uuid to mockk<PlayerProfile> {
+                    every { read(jobs[0].level) } returns if (index == 2) 1 else 3
+                    every { read(jobs[0].xp) } returns if (index == 2) 0.0 else 20.0
+                    every { read(jobs[1].level) } returns if (index == 0) 4 else 1
+                    every { read(jobs[1].xp) } returns if (index == 0) 7.5 else 0.0
+                }
+            }.toMap()
+            val bridge = EcoJobsBridge(plugin, mockk(), mockk(), mockk()) { error("No menu settings") }
+            fun scan(old: Rankings? = null) = bridge.buildRankings(jobs, players, { true }, old, profiles::getValue)
+            val first = scan()
+            first.getValue(null).entries.map { it.level to it.xp } shouldBe listOf(7 to 27.5, 3 to 20.0)
+            first.getValue("farmer").entries.single().name shouldBe "Anna"
+            every { profiles.getValue(players[0].uuid).read(jobs[0].level) } returns 55
+            every { profiles.getValue(players[0].uuid).read(jobs[1].xp) } throws IllegalStateException()
+            every { profiles.getValue(players[1].uuid).read(jobs[0].level) } returns 10
+            val second = scan(first)
+            second.getValue("miner").entries.map { it.level } shouldBe listOf(10, 3)
+            second.getValue(null).entries.map { it.level } shouldBe listOf(10, 7)
+            shouldThrow<IllegalStateException> {
+                bridge.buildRankings(jobs, players, { true }, second) { error("storage unavailable") }
+            }
+            bridge.shutdown()
+        }
+    }
+
     "leaderboard inventory keeps saved UUIDs and prefers native cached names before worker fallback" {
         MockBukkitTestRuntime.open().use { paper ->
             val plugin = paper.createSimplePlugin("EcoJobsPopulationTest")

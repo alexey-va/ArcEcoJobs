@@ -395,14 +395,14 @@ menu:
     empty-name: '<#8c8c8c>No ranking yet'
     empty-lore:
       - '<#e6fff3>The first result appears after someone progresses.'
-    loading-name: '<#d8a657>Building the ranking…'
+    loading-name: '<#d8a657>Preparing the first ranking…'
     loading-lore:
-      - '<#e6fff3>Profiles are read in the background without freezing the server.'
-      - '<#8c8c8c>This menu will refresh automatically.'
+      - ''
+      - '<#b8b8b8>Results will appear automatically.'
     failed-name: '<#e36d6d>Ranking temporarily unavailable'
     failed-lore:
-      - '<#e6fff3>Job data could not be read.'
-      - '<#8c8c8c>Go back and try opening the ranking later.'
+      - ''
+      - '<#b8b8b8>We will retry automatically.'
 
   boosts:
     title: '<#20252b>My boosts'
@@ -613,7 +613,12 @@ dialog:
     description: '<#e8dfd2>Compare total levels or select a specific job.'
 
   leaderboard:
-    description: '<#e8dfd2>Rank is based on level and XP.'
+    place: 'Rank'
+    player: 'Player'
+    level: 'Lvl'
+    xp: 'XP'
+    personal: '<#e8dfd2>Your rank <#9bd48d>#<rank>   <#e8dfd2>Level <#9bd48d><level>   <#e8dfd2>XP <#92bed8><xp>'
+    unranked: '<#e8dfd2>Earn job XP to enter the ranking.'
 
   boosts:
     description: '<#e8dfd2>Time runs while offline. An identical voucher extends the boost.'

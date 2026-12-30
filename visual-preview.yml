@@ -2,7 +2,7 @@ schema: 1
 plugin: ArcEcoJobs
 minecraft-version: '26.3'
 minecraft-client-sha1: e877b6a07acd633fb3bb475002175cec036e7b87
-minecraft-asset-index-sha1: 56132402bccfa768f4c4d8f2a9db1f9df3fa8dfe
+minecraft-asset-index-sha1: c6e3361423de4b9b3b35cef61806a8f7f59dd4a7
 resource-pack:
   url: https://storage.yandexcloud.net/ruscraftinresources/RusCraftingResource.zip
   sha256-url: https://storage.yandexcloud.net/ruscraftinresources/RusCraftingResource.zip.sha256
@@ -11,3 +11,4 @@ placeholders:
   br: "\n"
 limitations:
   - Offline previews use actual PaperDialogScreen components captured by MockBukkit tests; they do not prove live client behavior.
+  - The offline leaderboard preview substitutes the pack’s generic player icon for each 8px Adventure head. Profile IDs are checked on the actual screen model.

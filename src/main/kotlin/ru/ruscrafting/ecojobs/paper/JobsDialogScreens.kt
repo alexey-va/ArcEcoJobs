@@ -37,6 +37,7 @@ internal object JobsDialogScreens {
         historyReturns: (PaperDialogScreen) -> Boolean,
         direct: Boolean,
         processing: Boolean,
+        leaderboard: LeaderboardPage?,
         careers: List<Career>,
         openJob: (String) -> Unit,
         actionable: (String, Int?) -> Boolean,
@@ -133,6 +134,9 @@ internal object JobsDialogScreens {
             JobsView.Main, is JobsView.JobCard, is JobsView.JoinConfirm, is JobsView.LeaveConfirm, is JobsView.ShopConfirm -> Unit
             is JobsView.Shop -> if (rows.none { it.id == "empty" }) {
                 panel(locale.render("dialog.shop.description", player), 332, DialogTables.PanelSkin.ORNATE)
+            }
+            is JobsView.Leaderboard -> if (leaderboard != null && leaderboard.entries.isNotEmpty()) {
+                body += leaderboard.body(player, locale)
             }
             is JobsView.Boosts -> {
                 val entries = rows.filter { it.id.startsWith("content_") }

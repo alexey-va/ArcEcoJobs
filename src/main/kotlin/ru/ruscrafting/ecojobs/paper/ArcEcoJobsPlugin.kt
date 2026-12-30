@@ -69,6 +69,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
     private var initialized = false
     private var validatedJobCount = 0
     private lateinit var storage: BoundedAsyncExecutor
+    private lateinit var rankingWorker: BoundedAsyncExecutor
     private lateinit var nativeWork: BudgetedTaskQueue
     private var reloadInFlight: CompletableFuture<Result<Unit>>? = null
     private val storageResources = java.util.concurrent.ConcurrentLinkedDeque<AutoCloseable>()
@@ -143,7 +144,9 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
             settings = prepared.settings
             menuLayouts = prepared.layouts
             locale = prepared.locale
-            val jobs = EcoJobsBridge(this, nativeWork, storage, ru.arc.paper.player.PaperOfflinePlayerData.capture(server)) { settings }
+            // A full population scan must never queue in front of shop delivery or voucher storage.
+            rankingWorker = BoundedAsyncExecutor("arc-ecojobs-rankings", capacity = 1)
+            val jobs = EcoJobsBridge(this, nativeWork, rankingWorker, ru.arc.paper.player.PaperOfflinePlayerData.capture(server)) { settings }
             ecoJobs = jobs
             lifecycle.own(AutoCloseable(jobs::shutdown))
             val luckPerms = requireNotNull(server.servicesManager.load(LuckPerms::class.java)) { "LuckPerms API is unavailable" }
@@ -233,6 +236,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
         attempt { server.servicesManager.unregisterAll(this) }
         attempt { if (::nativeWork.isInitialized) nativeWork.close() }
         attempt { lifecycle.close() }
+        attempt { if (::rankingWorker.isInitialized) rankingWorker.closeAsync().join() }
         // Main continuations are sealed above. These futures only drain accepted IO.
         val exploration = explorationDrain
         attempt {
@@ -361,7 +365,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
             }
         }
         initialized = true
-        ecoJobs.prepareLeaderboards()
+        ecoJobs.startLeaderboards(lifecycle.tasks) { jobsMenu.refreshLeaderboards(nativeWork) }
         lifecycle.ready(
             "jobs" to validatedJobCount,
             "boosters" to boosterRegistry.size,
@@ -451,8 +455,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
                 boosterRegistry = replacement.boosters
                 validatedJobCount = jobIds.size
                 jobsMenu.replaceMenus(replacement.layouts)
-                ecoJobs.invalidateLeaderboards()
-                ecoJobs.prepareLeaderboards()
+                ecoJobs.startLeaderboards(lifecycle.tasks) { jobsMenu.refreshLeaderboards(nativeWork) }
             } }, onFailure = { Result.failure(it) })
         } }.also { reloadInFlight = it }
     }

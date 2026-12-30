@@ -6,6 +6,7 @@ commands:
   intercept-ecojobs-root: true
 
 leaderboards:
+  # Periodic background refresh. The previous snapshot remains visible while refreshing.
   cache-seconds: 300
   entries-per-page: 10
 

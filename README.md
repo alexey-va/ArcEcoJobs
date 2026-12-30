@@ -122,8 +122,8 @@ The scenario uses only `/jobs` and fixed read-only menu routes. It never joins
 or leaves a job, grants a voucher, clicks a voucher preset, or changes
 LuckPerms. The default admin run validates the reload control without clicking
 it. The preset view verifies all nine distinct vanilla voucher previews. A
-lab-only mutation run can explicitly include reload and a cold cache
-rebuild with `ARC_ECOJOBS_QA_ALLOW_MUTATIONS=true`. The admin run covers every
+lab-only mutation run can explicitly include reload and a check of ranking
+availability with `ARC_ECOJOBS_QA_ALLOW_MUTATIONS=true`. The admin run covers every
 screen and both pages of the 50-level scale; player mode additionally proves
 that the management entry stays hidden.
 
@@ -238,7 +238,13 @@ with their original job-only effect.
 
 ## Leaderboard consistency
 
-Ranking builds run asynchronously through Eco's public profile API. Eco 2026.33
+Rankings refresh on startup, after a successful reload and every five minutes
+(`leaderboards.cache-seconds`, default 300). The menu reads only the last
+completed snapshot. An unchanged page stays open without a redraw. If a
+refresh fails, the last result remains available until the next scheduled
+attempt. A failed individual profile keeps its previous scores when available.
+
+The ranking worker uses Eco's public profile API. Eco 2026.33
 caches profile values after their first read, so an offline player's progress
 written on another server can remain stale on a node that already cached that
 profile. Cache invalidation in ArcEcoJobs cannot force a fresh public Eco read.

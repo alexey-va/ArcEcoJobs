@@ -4,7 +4,7 @@ Native Paper dialogs are the default for `/arcjobs`, `/jobs`, and `/job`.
 All existing views share the same data and actions with the original inventory menu.
 Use `/arcjobs inventory` for that fallback, `/arcjobs dialog` to open a dialog explicitly,
 or set `gui.presentation: inventory` and reload to change the server default.
-The native jobs board opens each profession directly for catalogs of up to 12 jobs.
+The native jobs board opens each profession directly in three columns for catalogs of up to 12 jobs.
 Larger catalogs keep the paged list. Free jobs can be selected from the job card.
 Joining a paid job and leaving any job require a second screen with the current terms.
 
@@ -82,6 +82,40 @@ lifecycle, bounded executors, and checksum-protected migrations. Voucher
 redemption keeps a separate core-managed completion executor because its
 advisory locks retain JDBC sessions across the LuckPerms write; this prevents
 pool exhaustion from starving the acknowledgement that releases capacity.
+
+## Fishing and manual production
+
+Install ArcEcoJobs 0.1.63 with both job files and ArcFishing 0.1.5 in the same
+normal server start. Deploy the corresponding ArcEcoJobs locales and the axe
+and anvil font providers first. Startup checks that XP and money each use the
+single custom trigger for their job. Do not retain native catch payments.
+Use the normal EcoJobs filters, level scaling and boost placeholders.
+
+* `fisherman` uses `custom_arcecojobs_fish_caught`. An uncancelled native item
+  catch and ArcFishing's successful inventory grant both supply the original
+  hook UUID and experience. A cancelled event, lost fight, rejected inventory
+  grant or journal retry must not pay. For 2 hook XP, expect 40 job XP and
+  3 coins at level 1 without boosts.
+* `machinist` uses `custom_arcecojobs_pylon_work`. Enable `pylon-credit: manual`
+  only on Survival. The Spawn museum has Pylon but pays nothing. The profession
+  stays visible on both servers. A completed operation gives 4 job XP and
+  1.5 coins at level 1. One three-second cooldown per player covers every station
+  and crafting take, including shift-clicks. Rebar and Pylon are optional.
+
+Pylon 0.46 and Rebar 0.48 use post-craft item identity and keyed recipes.
+Reversible packing, metal pipe remelting and anonymous automatic production
+are excluded. A generic machine or crude alloy furnace must be idle and empty
+when a single operator starts loading it. Splitting a stack into manual deposits
+is allowed. The first matching production pays once, even if the remaining
+materials keep the machine running. Removing output, sharing input, rejoining
+before completion, leaving the job, dying or changing worlds cannot claim it.
+
+Manual stations use operation-specific completion checks for assembly, pressing,
+grinding, forging, both hand drills, purification, shimmering, mixing, brick
+moulding, the hydraulic saw, non-circular pipe bending and selected crucible
+recipes. An interface click alone never proves work. Keep stations without a
+reliable operator or result outside the paying set. Test a real machine with a
+native client alongside an automatic control before extending the set.
 
 ## Explorer job
 

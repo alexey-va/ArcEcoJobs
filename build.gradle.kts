@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "ru.ruscrafting"
-version = "0.1.62"
+version = "0.1.63"
 description = "Rich EcoJobs interface and LuckPerms-backed boosts for RusCrafting"
 
 val integrationTestSourceSet = sourceSets.create("integrationTest") {
@@ -30,6 +30,7 @@ repositories {
     }
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://repo.auxilor.io/repository/maven-public/")
+    maven("https://repo.xenondevs.xyz/releases/") { content { includeGroup("xyz.xenondevs.invui") } }
     maven("https://jitpack.io")
 }
 
@@ -38,13 +39,17 @@ kotlin { jvmToolchain(25) }
 
 dependencies {
     implementation(kotlin("stdlib"))
-    implementation("ru.ruscrafting.arc:arc-core:2.7.112")
-    implementation("ru.ruscrafting.arc:arc-core-menu:2.7.112")
-    implementation("ru.ruscrafting.arc:arc-core-paper:2.7.112")
-    implementation("ru.ruscrafting.arc:arc-core-paper-menu:2.7.112")
-    implementation("ru.ruscrafting.arc:arc-core-sql:2.7.112")
-    compileOnly("ru.ruscrafting.arc:arc-core-paper-api:2.7.112")
+    implementation("ru.ruscrafting.arc:arc-core:2.7.120")
+    implementation("ru.ruscrafting.arc:arc-core-menu:2.7.120")
+    implementation("ru.ruscrafting.arc:arc-core-paper:2.7.120")
+    implementation("ru.ruscrafting.arc:arc-core-paper-menu:2.7.120")
+    implementation("ru.ruscrafting.arc:arc-core-sql:2.7.120")
+    compileOnly("ru.ruscrafting.arc:arc-core-paper-api:2.7.120")
     compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
+    // Optional integrations. The production plugin loaders supply these exact APIs.
+    compileOnly("io.github.pylonmc:pylon:0.46.0-26.3") { isTransitive = false }
+    compileOnly("io.github.pylonmc:rebar:0.48.0-26.3") { isTransitive = false }
+    compileOnly("xyz.xenondevs.invui:invui:2.5.1") { isTransitive = false }
     compileOnly("com.willfp:EcoJobs:2026.33")
     compileOnly("com.willfp:eco:2026.33")
     compileOnly("com.willfp:libreforge:2026.33:shadow")
@@ -66,12 +71,12 @@ dependencies {
     testImplementation("net.luckperms:api:5.5")
     testImplementation("ru.ruscrafting.thirdparty:rediseconomy:4.5.12")
     testImplementation("ru.ruscrafting.thirdparty:placeholderapi:2.12.3")
-    testImplementation("ru.ruscrafting.arc:arc-core-paper-testing:2.7.112")
-    testImplementation("ru.ruscrafting.arc:arc-core-paper-api:2.7.112")
+    testImplementation("ru.ruscrafting.arc:arc-core-paper-testing:2.7.120")
+    testImplementation("ru.ruscrafting.arc:arc-core-paper-api:2.7.120")
     testImplementation("org.yaml:snakeyaml:2.5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     "integrationTestImplementation"(sourceSets.test.get().output)
-    "integrationTestImplementation"("ru.ruscrafting.arc:arc-core-integration-testing:2.7.112")
+    "integrationTestImplementation"("ru.ruscrafting.arc:arc-core-integration-testing:2.7.120")
     configurations["integrationTestImplementation"].extendsFrom(configurations["testImplementation"])
     configurations["integrationTestRuntimeOnly"].extendsFrom(configurations["testRuntimeOnly"])
 }
@@ -136,7 +141,7 @@ val redisEconomyRuntimeJar = providers.gradleProperty("e2eRedisEconomyJar")
     .orElse(layout.buildDirectory.file("e2e-dependencies/rediseconomy-4.5.12.jar").map { it.asFile })
 val e2eJobIds = listOf(
     "beekeeper", "builder", "enchanter", "explorer", "farmer", "fisherman",
-    "lumberjack", "miner", "slayer", "smelter", "toolsmith"
+    "lumberjack", "machinist", "miner", "slayer", "smelter", "toolsmith"
 )
 plugwright {
     minecraftVersion.set("26.3")

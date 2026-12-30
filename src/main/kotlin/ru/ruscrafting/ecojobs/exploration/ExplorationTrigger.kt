@@ -1,8 +1,6 @@
 package ru.ruscrafting.ecojobs.exploration
 
-import com.willfp.libreforge.toDispatcher
-import com.willfp.libreforge.triggers.TriggerData
-import com.willfp.libreforge.triggers.impl.TriggerGroupCustom
+import ru.ruscrafting.ecojobs.integration.dispatchJobTrigger
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 
@@ -16,22 +14,7 @@ class LibreforgeExplorationTrigger : ExplorationTrigger {
         require(rank in 1..MySqlDiscoveryLedger.MAX_DISCOVERERS) { "invalid chunk discovery rank" }
         require(experienceFactor > 0.0 && experienceFactor <= 1.0) { "invalid discovery experience factor" }
         require(moneyFactor > 0.0 && moneyFactor <= 1.0) { "invalid discovery money factor" }
-        val dispatcher = player.toDispatcher()
-        val data = TriggerData(
-            dispatcher = dispatcher,
-            player = player,
-            victim = null,
-            block = null,
-            event = null,
-            location = player.location,
-            projectile = null,
-            velocity = null,
-            item = null,
-            text = null,
-            value = experienceFactor,
-            altValue = moneyFactor,
-        )
-        TriggerGroupCustom.create(TRIGGER_ID).dispatch(dispatcher, data)
+        dispatchJobTrigger(player, TRIGGER_ID, experienceFactor, moneyFactor)
     }
 
     companion object {

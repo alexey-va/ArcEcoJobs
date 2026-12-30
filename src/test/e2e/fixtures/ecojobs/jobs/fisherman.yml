@@ -1,13 +1,13 @@
 name: "&#7CCFE0Рыбак"
-description: "&7Ловите рыбу удочкой."
-unlocked-by-default: false
+description: "&7Ловите рыбу удочкой. В мини-игре вытащите рыбу и оставьте для неё место в сумке."
+unlocked-by-default: true
 reset-on-quit: false
 join-price: 0
 leave-price: 0
 xp-formula: "100 * (1.2 ^ (%level% - 1))"
 max-level: 50
 xp-gain-methods:
-  - trigger: catch_fish
+  - trigger: custom_arcecojobs_fish_caught
     multiplier: 20.0
     filters:
       is_expression_true: "%arcecojobs_work_fisherman_allowed%"
@@ -31,6 +31,6 @@ effects:
     filters:
       is_expression_true: "%arcecojobs_work_fisherman_allowed%"
     triggers:
-      - catch_fish
+      - custom_arcecojobs_fish_caught
 conditions: []
 icon: 'player_head texture:eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZDgwNGU0MmVjOWIwN2ZjZTFjZTAwNThiNzhkZjU3NjNmNmU0MTBkOWNlODJlZjFlYmI5NTk3YTE1MmI2ZDRjOCJ9fX0='

@@ -1,9 +1,14 @@
 package ru.ruscrafting.ecojobs.paper
 
 import com.willfp.eco.core.integrations.economy.EconomyManager
+import com.willfp.ecojobs.jobs.Job
 import net.luckperms.api.LuckPerms
 import net.milkbowl.vault.economy.Economy
+import org.bukkit.Bukkit
+import org.bukkit.entity.Player
 import org.bukkit.plugin.java.JavaPlugin
+import ru.ruscrafting.ecojobs.integration.dispatchJobTrigger
+import ru.ruscrafting.ecojobs.industry.registerIndustry
 import ru.arc.core.BukkitTaskScheduler
 import ru.arc.core.BoundedAsyncExecutor
 import ru.arc.core.BudgetedTaskQueue
@@ -67,6 +72,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
     private var pluginRuntime: PaperPluginRuntime? = null
     private var bootstrapTask: ScheduledTask? = null
     private var initialized = false
+    private var activities: JobActivities? = null
     private var validatedJobCount = 0
     private lateinit var storage: BoundedAsyncExecutor
     private lateinit var rankingWorker: BoundedAsyncExecutor
@@ -97,6 +103,11 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
     /** ArcFarms reads the loaded LP user on the server thread. No storage access or plugin types cross this boundary. */
     fun jobBoosts(playerId: UUID, jobId: String): LongArray? =
         if (initialized) boosts.jobBoosts(playerId, jobId) else null
+
+    /** ArcFishing reports a granted catch exactly once, using the original hook and XP. */
+    fun recordFishingCatch(player: Player, hookId: UUID, vanillaExperience: Int) {
+        if (Bukkit.isPrimaryThread() && initialized) activities?.caught(player, hookId, vanillaExperience)
+    }
 
     override fun onEnable() {
         hotload.beginGeneration()
@@ -223,6 +234,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
     private fun stopRuntime() {
         bootstrapTask?.cancel()
         bootstrapTask = null
+        activities = null
         val lifecycle = pluginRuntime ?: return
         pluginRuntime = null
         val activeEarnings = earnings
@@ -329,6 +341,7 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
         )
         enforceMoneyIntegration()
         enforceExplorationIntegration()
+        installActivities(lifecycle)
         jobsMenu = JobsMenu(
             this, { settings }, locale, ecoJobs, boosts, { boosterRegistry }, vouchers, { earnings }, ::reloadPlugin, menuLayouts, shop = shop,
         )
@@ -476,6 +489,42 @@ open class ArcEcoJobsPlugin : JavaPlugin() {
         if (problems.isEmpty()) return
         val message = "EcoJobs money integration placeholders are missing from jobs: ${problems.joinToString(", ")}"
         if (candidate.requireMoneyPlaceholder) error(message) else logger.warning(message)
+    }
+
+    private fun installActivities(lifecycle: PaperPluginRuntime) {
+        val fisherman = ecoJobs.job(JobActivities.FISHERMAN)
+        val machinist = ecoJobs.job(JobActivities.MACHINIST)
+        if (fisherman == null && machinist == null) return
+        fun requireAction(job: Job, action: String) {
+            val trigger = "custom_$action"
+            val xp = job.config.getSubsections("xp-gain-methods").map { it.getString("trigger") }
+            val money = job.config.getSubsections("effects").filter { it.getString("id") == "give_money" }
+                .flatMap { it.getStrings("triggers") }
+            require(xp == listOf(trigger) && money == listOf(trigger)) {
+                "EcoJobs ${job.id} must use only $trigger for XP and money"
+            }
+        }
+        fisherman?.let { requireAction(it, JobActivities.FISH_TRIGGER) }
+        machinist?.let { requireAction(it, JobActivities.PYLON_TRIGGER) }
+        val work = lifecycle.own(JobActivities(
+            eligible = { player, id ->
+                initialized && ecoJobs.job(id)?.let { ecoJobs.active(player, it) } == true && rewardGuard.allows(player, id)
+            },
+            dispatch = { player, trigger, value -> dispatchJobTrigger(player, trigger, value) },
+            reportFailure = { trigger, failure ->
+                logger.log(Level.SEVERE, "EcoJobs trigger $trigger failed, skipping retry", failure)
+            },
+        ))
+        activities = work
+        if (fisherman != null) server.pluginManager.registerEvents(work, this)
+        // Spawn has Pylon installed for its museum. Only a producing server opts into payouts.
+        if (machinist?.config?.getString("pylon-credit") == "manual") {
+            if (server.pluginManager.isPluginEnabled("Pylon") && server.pluginManager.isPluginEnabled("Rebar")) {
+                registerIndustry(this, lifecycle, work)
+            } else {
+                logger.warning("Manual production credit is paused because Pylon or Rebar is unavailable")
+            }
+        }
     }
 
     private fun enforceExplorationIntegration(candidate: AddonSettings = settings) {

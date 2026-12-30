@@ -271,29 +271,59 @@ class JobsMenuMockBukkitTest : StringSpec({
                 screens.last().buttons.single().onClick.handle(mockk(relaxed = true))
                 val board = screens.last()
                 caption(board.exitButton!!.label) shouldBe "Назад"
-                board.columns shouldBe 2
-                board.buttons.take(11).map { caption(it.label) } shouldBe professions.map { "${it.second} ›" }
-                board.buttons.drop(11).map { it.id.value } shouldBe listOf("fill_professions", "leaderboard", "boosts", "shop", "help")
-                board.buttons.map { it.width }.distinct() shouldBe listOf(143)
-                board.buttons.take(11).map { buttonIcon(it.label) }.distinct().size shouldBe 11
+                board.columns shouldBe 3
+                board.buttons.take(12).map { caption(it.label) } shouldBe listOf(
+                    "Пчеловод", "Фермер", "Рыбак", "Лесоруб", "Шахтер", "Охотник",
+                    "Кузнец", "Переплавщик", "Заводчанин", "Строитель", "Зачарователь", "Исследователь",
+                )
+                board.buttons.drop(12).map { it.id.value } shouldBe
+                    listOf("leaderboard", "boosts", "shop", "help", "fill_services_16", "fill_services_17")
+                board.buttons.take(12).map { buttonIcon(it.label) }.distinct().size shouldBe 12
+                buttonIcon(board.buttons[3].label) shouldBe Character.toString(0x10A024)
+                buttonIcon(board.buttons[8].label) shouldBe Character.toString(0xF9069)
+                buttonIcon(board.buttons[6].label) shouldBe Character.toString(0x10A025)
                 board.assertMainGrid()
                 board.body.joinToString { plain(it.text) }.contains("0 из 3") shouldBe true
-                board.buttons[7].onClick.handle(mockk(relaxed = true))
+                repeat(professions.size) { position ->
+                    val tile = screens.last().buttons[position]
+                    val expected = professions.indexOfFirst { it.second == caption(tile.label) }
+                    tile.id.value shouldBe "job_$expected"
+                    tile.onClick.handle(mockk(relaxed = true))
+                    screens.last().id shouldBe "ecojobs.job"
+                    caption(screens.last().title) shouldBe professions[expected].second
+                    verify { h.ecoJobs.job(professions[expected].first) }
+                    screens.last().exitButton!!.onClick.handle(mockk(relaxed = true))
+                }
+                screens.last().buttons[4].onClick.handle(mockk(relaxed = true))
                 screens.last().id shouldBe "ecojobs.job"
                 verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
-                every { h.ecoJobs.active(h.player, jobs[7]) } returns true
-                every { h.ecoJobs.activeJobs(h.player) } returns listOf(jobs[7])
+                every { h.ecoJobs.active(h.player, jobs[8]) } returns true
+                every { h.ecoJobs.activeJobs(h.player) } returns listOf(jobs[8])
                 every { h.ecoJobs.has(h.player, jobs[3]) } returns false
                 screens.last().exitButton!!.onClick.handle(mockk(relaxed = true))
                 val refreshed = screens.last()
                 refreshed.id shouldBe "ecojobs.main"
-                refreshed.columns shouldBe 1
+                refreshed.columns shouldBe 3
                 refreshed.assertMainGrid()
-                caption(refreshed.buttons[7].label) shouldBe "✔ Шахтёр ›"
-                caption(refreshed.buttons[3].label) shouldBe "[Недоступно] Исследователь ›"
-                refreshed.buttons[3].onClick.handle(mockk(relaxed = true))
+                caption(refreshed.buttons[12].label) shouldBe "Мои работы"
+                caption(refreshed.buttons[4].label) shouldBe "✔ Шахтер"
+                caption(refreshed.buttons[11].label).startsWith("× Исслед") shouldBe true
+                plain(refreshed.buttons[11].tooltip).contains("[Недоступно] Исследователь") shouldBe true
+                refreshed.buttons[11].onClick.handle(mockk(relaxed = true))
                 screens.last().buttons.none { it.id.value == "action" } shouldBe true
                 verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
+
+                val custom = "Старший мастер сборочного цеха"
+                every { h.ecoJobs.name(jobs[0]) } returns Component.text(custom)
+                every { h.ecoJobs.description(jobs[0]) } returns Component.text("Собирайте детали в цехе.")
+                every { h.ecoJobs.has(h.player, jobs[3]) } returns true
+                every { h.ecoJobs.has(h.player, jobs[0]) } returns false
+                h.menu.openRoot(h.player)
+                val extended = screens.last()
+                extended.assertMainGrid()
+                caption(extended.buttons.first().label).startsWith("× ") shouldBe true
+                caption(extended.buttons.first().label).endsWith("…") shouldBe true
+                plain(extended.buttons.first().tooltip).contains(custom) shouldBe true
             }
         }
     }
@@ -310,8 +340,8 @@ class JobsMenuMockBukkitTest : StringSpec({
                     screens.last().buttons.single().onClick.handle(mockk(relaxed = true))
                     val root = screens.last()
                     root.assertMainGrid()
-                    root.buttons.drop(11).map { it.id.value } shouldBe
-                        listOf("fill_professions", "leaderboard", "boosts", "help", "fill_services")
+                    root.buttons.drop(12).map { it.id.value } shouldBe
+                        listOf("leaderboard", "boosts", "help")
                     val exit = requireNotNull(root.exitButton)
                     caption(exit.label) shouldBe "Назад"
                     exit.closeDialogBeforeAction shouldBe false
@@ -325,8 +355,8 @@ class JobsMenuMockBukkitTest : StringSpec({
                 h.menu.openRoot(h.player)
                 val complete = screens.last()
                 complete.assertMainGrid()
-                complete.buttons.size shouldBe 14
-                complete.buttons.last().id.value shouldBe "admin"
+                complete.buttons.count { !it.id.value.startsWith("fill_") } shouldBe 14
+                complete.buttons[15].id.value shouldBe "admin"
                 caption(complete.exitButton!!.label) shouldBe "Close"
             }
         }
@@ -420,7 +450,12 @@ class JobsMenuMockBukkitTest : StringSpec({
                 screens.last().buttons.any { it.id.value == "back" } shouldBe false
                 screens.all { it.canCloseWithEscape && it.exitButton != null } shouldBe true
                 screens.forEach { screen ->
-                    screen.buttons.map { it.width }.distinct().size.coerceAtLeast(1) shouldBe 1
+                    if (screen.id == "ecojobs.main") {
+                        screen.buttons.chunked(screen.columns).map { row -> row.map { it.width } }.distinct() shouldBe
+                            listOf(listOf(96, 100, 100))
+                    } else {
+                        screen.buttons.map { it.width }.distinct().size.coerceAtLeast(1) shouldBe 1
+                    }
                     screen.exitButton!!.width shouldBe 200
                 }
                 val last = screens.last()
@@ -1319,13 +1354,18 @@ class JobsMenuMockBukkitTest : StringSpec({
 private val professions = listOf(
     "beekeeper" to "Пчеловод", "builder" to "Строитель", "enchanter" to "Зачарователь",
     "explorer" to "Исследователь", "farmer" to "Фермер", "fisherman" to "Рыбак", "lumberjack" to "Лесоруб",
-    "miner" to "Шахтёр", "slayer" to "Охотник", "smelter" to "Переплавщик", "toolsmith" to "Кузнец",
+    "machinist" to "Заводчанин", "miner" to "Шахтер", "slayer" to "Охотник", "smelter" to "Переплавщик", "toolsmith" to "Кузнец",
 )
 
 private fun operatorLocales(node: String) = System.getProperty("ruscrafting.opsRoot")
     ?.let(Path::of)?.resolve("$node/plugins/ArcEcoJobs/lang")
 
-private fun guildJobs(h: JobsMenuHarness) = professions.map { (id, name) -> mockJob(h, id, name) }
+private fun guildJobs(h: JobsMenuHarness) = professions.map { (id, name) ->
+    mockJob(h, id, name).also { job ->
+        every { job.maxLevel } returns 50
+        if (id == "explorer") every { h.ecoJobs.description(job) } returns Component.text("Открывайте новые чанки раньше других.")
+    }
+}
 
 private fun mockJob(h: JobsMenuHarness, jobId: String = "miner", displayName: String = "Шахтёр"): Job {
     val job = mockk<Job> {
@@ -1373,9 +1413,20 @@ private fun buttonIcon(component: Component) = component.textDescendants()
 
 private fun PaperDialogScreen.assertMainGrid() {
     (buttons.size % columns) shouldBe 0
+    buttons.chunked(columns).forEach { row ->
+        (row.sumOf { it.width } + 2 * (columns - 1) + 20 <= 320) shouldBe true
+    }
     (buttons + requireNotNull(exitButton)).forEach {
         if (it.id.value.startsWith("fill_")) {
-            plain(it.label).contains(Character.toString(0xF9091)) shouldBe true
+            val index = buttons.indexOf(it)
+            val art = when {
+                columns == 2 -> 0xF9091
+                index % 3 == 1 -> null
+                buttons[index - 1].id.value.startsWith("fill_") -> 0xF9090
+                else -> 0xF9092
+            }
+            if (art == null) it.label shouldBe Component.empty()
+            else plain(it.label).contains(Character.toString(art)) shouldBe true
             it.tooltip shouldBe Component.empty()
         } else {
             buttonIcon(it.label).codePoints().count() shouldBe 1L

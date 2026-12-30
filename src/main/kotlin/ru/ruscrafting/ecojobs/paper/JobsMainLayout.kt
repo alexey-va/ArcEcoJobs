@@ -4,6 +4,8 @@ import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.ShadowColor
+import net.kyori.adventure.text.format.TextColor
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import ru.arc.paper.menu.DialogDecoration
 import ru.arc.paper.menu.DialogDecoration.Glyph
 import ru.arc.paper.menu.DialogHeading
@@ -15,28 +17,49 @@ import ru.arc.paper.menu.PaperDialogScreen
 /** The profession list and the service controls each start on a fresh native row. */
 internal object JobsMainLayout {
     const val WIDTH = 143
-    private const val GRID_WIDTH = 2 * WIDTH + 2
+    private const val HALF = 100
+    private const val NAME_X = 21
+    private const val AXE = 0x10A024
+    private const val ANVIL = 0x10A025
+    private val iconFont = Key.key("arc:dialog_button_icons")
     private val theme = DialogDecoration.library()
+    // Each group forms one row. Extra professions keep their original order after the standard jobs.
     private val professions = mapOf(
-        "beekeeper" to 0xE508, "builder" to 0xE519, "enchanter" to 0xE507,
-        "explorer" to 0xE500, "farmer" to 0xE509, "fisherman" to 0xE504,
-        "lumberjack" to 0x1FA93, "miner" to 0x10A017, "slayer" to 0xE18B,
-        "smelter" to 0xE5C1, "toolsmith" to 0xE51B,
+        "beekeeper" to 0xE508, "farmer" to 0xE509, "fisherman" to 0xE504,
+        "lumberjack" to AXE, "miner" to 0x10A017, "slayer" to 0xE18B,
+        "toolsmith" to ANVIL, "smelter" to 0xE5C1, "machinist" to 0xF9069,
+        "builder" to 0xE519, "enchanter" to 0xE507, "explorer" to 0xE500,
     )
+    private val order = professions.keys.withIndex().associate { it.value to it.index }
 
     fun arrange(screen: PaperDialogScreen, careers: List<JobsDialogScreens.Career>, exit: PaperDialogButton): PaperDialogScreen {
-        // Keep the entire localized locked marker and the profession name readable, even at 320px.
-        val compact = screen.buttons.all {
-            (DialogTextLayout.naturalWidth(it.label) ?: Int.MAX_VALUE) <= WIDTH - 4 - DialogDecoration.BUTTON_TEXT_X
-        }
-        val width = if (compact) WIDTH else GRID_WIDTH
+        val columns = if (careers.isEmpty()) 2 else 3
+        // A 320px GUI reserves 10px on both sides. 96 + 100 + 100 and two 2px gutters fit exactly.
         val controls = buildList {
-            careers.forEachIndexed { index, job ->
-                add(icon(screen.buttons[index].copy(width = width), professions[job.id] ?: 0x10A017))
+            fun width() = when {
+                columns == 2 -> WIDTH
+                size % columns == 0 -> 96
+                else -> HALF
             }
-            if (compact && size % 2 == 1) add(village("fill_professions"))
+            fun finish(section: String) {
+                if (size % columns == 0) return
+                val pair = columns == 3 && size % columns == 1
+                fun appendLandscape(label: Component) = add(PaperDialogButton.decoration(
+                    PaperDialogActionId.of("fill_${section}_$size"), label, width(),
+                ))
+                if (pair) appendLandscape(Component.empty())
+                appendLandscape(when {
+                    pair -> doubleLandscape
+                    columns == 3 -> narrowLandscape
+                    else -> landscape
+                })
+            }
+            careers.indices.sortedBy { order[careers[it].id] ?: Int.MAX_VALUE }.forEach { index ->
+                add(profession(screen.buttons[index].copy(width = width()), careers[index]))
+            }
+            finish("professions")
             screen.buttons.drop(careers.size).forEach {
-                val control = it.copy(width = width)
+                val control = it.copy(width = width())
                 add(when (control.id.value) {
                     "catalog" -> icon(control, 0x10A017)
                     "active" -> icon(control, 0x10A000, 0xF9020)
@@ -48,13 +71,48 @@ internal object JobsMainLayout {
                     else -> control
                 })
             }
-            if (compact && size % 2 == 1) add(village("fill_services"))
+            finish("services")
         }
         val footer = if (exit.closeDialogBeforeAction) icon(exit, 0xF9060) else {
             val caption = exit.label.replaceText { it.match("^‹ ").replacement(Component.empty()).once() }
             icon(exit.copy(label = caption), 0xF9063, 0xF9050)
         }
-        return screen.copy(title = heading(screen.title), buttons = controls, columns = if (compact) 2 else 1, exitButton = footer)
+        return screen.copy(title = heading(screen.title), buttons = controls, columns = columns, exitButton = footer)
+    }
+
+    private fun profession(button: PaperDialogButton, job: JobsDialogScreens.Career): PaperDialogButton {
+        val point = professions[job.id] ?: 0x10A017
+        val symbol = Component.text(Character.toString(point), NamedTextColor.WHITE)
+            .font(iconFont).shadowColor(ShadowColor.none())
+        val advance = DialogTextLayout.naturalWidth(symbol) ?: return button
+        val mark = when (job.role) {
+            JobsDialogStyle.Role.SELECTED -> Component.text("✔ ", TextColor.color(0x9bd48d))
+            JobsDialogStyle.Role.UNAVAILABLE -> Component.text("× ", TextColor.color(0xff796d))
+            else -> null
+        }
+        // A 79px Explorer caption fits beside the narrower compass. State markers always
+        // get their own space, including for operator-defined job names.
+        val inset = if (job.id == "explorer" && mark == null) 17 else NAME_X
+        val markWidth = mark?.let { requireNotNull(DialogTextLayout.naturalWidth(it)) } ?: 0
+        val name = fit(button.label, button.width - 4 - inset - markWidth)
+        return button.copy(label = theme.buttonLabel(button.width) {
+            at(if (inset == NAME_X) 1 else 0, symbol, advance)
+            if (mark != null) at(inset, mark, markWidth)
+            at(inset + markWidth, name, requireNotNull(DialogTextLayout.naturalWidth(name)))
+        })
+    }
+
+    // Operator-defined names may be longer than a whole column. Keep the complete name in the tooltip.
+    private fun fit(label: Component, room: Int): Component {
+        if ((DialogTextLayout.naturalWidth(label) ?: Int.MAX_VALUE) <= room) return label
+        val text = PlainTextComponentSerializer.plainText().serialize(label)
+        val short = StringBuilder()
+        for (point in text.codePoints().iterator()) {
+            val candidate = Component.text(short.toString() + Character.toString(point) + "…")
+            if ((DialogTextLayout.naturalWidth(candidate) ?: Int.MAX_VALUE) > room) break
+            short.appendCodePoint(point)
+        }
+        return Component.text(short.append("…").toString(), label.color())
     }
 
     private fun heading(title: Component): Component {
@@ -67,13 +125,15 @@ internal object JobsMainLayout {
 
     private fun icon(button: PaperDialogButton, point: Int, base: Int? = null): PaperDialogButton {
         val frame = base?.let { DialogDecoration.ButtonFrame(Glyph(it, 16), Glyph(it + 1, 17), Glyph(it + 3, 15)) }
-        val label = theme.iconButtonLabel(button.label, button.width, point, frame) ?: return button
-        return button.copy(label = label)
+        val caption = fit(button.label, button.width - 4 - DialogDecoration.BUTTON_TEXT_X)
+        val label = theme.iconButtonLabel(caption, button.width, point, frame) ?: return button
+        val hint = if (caption == button.label) button.tooltip else button.label.appendNewline().append(button.tooltip)
+        return button.copy(label = label, tooltip = hint)
     }
 
     // Same 143px crop and native hover masks as /privat's DialogVillageFiller.compact.
+    private val bottom = Component.text(Character.toString(0xF2003), NamedTextColor.BLACK).font(Key.key("arc:pylon"))
     private val landscape = theme.buttonLabel(WIDTH) {
-        val bottom = Component.text(Character.toString(0xF2003), NamedTextColor.BLACK).font(Key.key("arc:pylon"))
         val matte = Component.text(Character.toString(0xF5015), NamedTextColor.BLACK).font(Key.key("arc:skills"))
         at(-2, bottom, 87)
         at(55, bottom, 87)
@@ -82,5 +142,17 @@ internal object JobsMainLayout {
         at(-1, Glyph(0xF9091, 142))
     }.shadowColor(ShadowColor.none())
 
-    private fun village(id: String) = PaperDialogButton.decoration(PaperDialogActionId.of(id), landscape, WIDTH)
+    // A single, continuous /privat panorama spans the two adjacent 100px widgets and their gutter.
+    private val doubleLandscape = theme.buttonLabel(HALF) {
+        at(-104, bottom, 87)
+        at(-46, bottom, 87)
+        at(12, bottom, 87)
+        at(-104, Glyph(0xF9090, 203))
+    }.shadowColor(ShadowColor.none())
+
+    private val narrowLandscape = theme.buttonLabel(HALF) {
+        at(-2, bottom, 87)
+        at(12, bottom, 87)
+        at(-1, Glyph(0xF9092, 99))
+    }.shadowColor(ShadowColor.none())
 }

@@ -162,8 +162,9 @@ internal object JobsDialogScreens {
         }
         val buttons = mutableListOf<PaperDialogButton>()
         careers.forEachIndexed { index, career ->
-            val label = JobsDialogStyle.state(career.name.color(null), career.role,
-                locale.render("common.unavailable-prefix", player), trailingDetail = true)
+            val label = JobsDialogStyle.role(career.name.color(null), career.role)
+            val fullName = JobsDialogStyle.state(career.name.color(null), career.role,
+                locale.render("common.unavailable-prefix", player), trailingDetail = false)
             val progress = locale.render("dialog.main.level", player, mapOf(
                 "level" to locale.text(career.level), "max" to locale.text(career.maxLevel),
             ))
@@ -172,7 +173,7 @@ internal object JobsDialogScreens {
                 JobsDialogStyle.Role.UNAVAILABLE -> "menu.job.blocked-locked"
                 else -> "menu.catalog.state-available"
             }
-            val tooltip = join(listOf(Component.empty(), career.description, Component.empty(),
+            val tooltip = join(listOf(Component.empty(), fullName, career.description, Component.empty(),
                 progress, locale.render(hint, player), Component.empty()))
             buttons += button("job_$index", label, tooltip) { openJob(career.id) }
         }
@@ -215,6 +216,13 @@ internal object JobsDialogScreens {
             val hasForwardMarker = forward(row.id, row.id.substringAfter('_').toIntOrNull()) ||
                 view is JobsView.JobCard && row.id == "action" && buttonRole == JobsDialogStyle.Role.DESTRUCTIVE
             val label = when {
+                view == JobsView.Main && careers.isNotEmpty() -> {
+                    val compact = when (row.id) {
+                        "active", "boosts", "help", "shop" -> locale.render("dialog.main.${row.id}", player)
+                        else -> title
+                    }
+                    JobsDialogStyle.role(compact, buttonRole)
+                }
                 view is JobsView.Catalog && row.id.startsWith("content_") -> JobsDialogStyle.state(
                     title,
                     buttonRole,

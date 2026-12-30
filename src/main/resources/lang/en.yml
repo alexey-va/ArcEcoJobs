@@ -586,6 +586,10 @@ dialog:
     description: 'Review the effect, duration and price before buying.'
   close-tooltip: '<#969696>Return to the game. Escape follows the shared ARC menu setting.'
   main:
+    active: 'My jobs'
+    shop: 'Shop'
+    boosts: 'Boosts'
+    help: 'Guide'
     description: '<#e8dfd2>Open the <#ffb277>catalog<#e8dfd2> and choose a job.'
     pick: '<#e8dfd2>Open a <#ffb277>job<#e8dfd2> to see <#f4d87a>which tasks pay<#e8dfd2>.'
     level: '<#e8dfd2>Level <#92bed8><level> of <max>'

@@ -18,8 +18,8 @@ job, reports XP and Vault balance, and spawns one-hit entities for real
 mineflayer melee kills. The fixture covers AFK denial, moving valid kills,
 stationary cooldown timing, spawner metadata and passive-entity exclusions.
 The fixture writes the complete runtime-owned catalog used by the E2E server:
-the eleven jobs mirrored from the ops catalog (`beekeeper`, `builder`,
-`enchanter`, `explorer`, `farmer`, `fisherman`, `lumberjack`, `miner`,
+the twelve jobs mirrored from the ops catalog (`beekeeper`, `builder`,
+`enchanter`, `explorer`, `farmer`, `fisherman`, `lumberjack`, `machinist`, `miner`,
 `slayer`, `smelter`, and `toolsmith`). Every XP gain method and every
 `give_money` effect carries its job-specific pre-action work gate, so startup
 validation cannot fall back to an unguarded bundled default. The disposable

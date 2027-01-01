@@ -464,15 +464,15 @@ class JobsMenu(
             player,
         )
         val level = ecoJobs.level(player, job)
-        val experience = if (level >= job.maxLevel) {
-            locale.render("menu.job.maximum", player)
-        } else {
-            locale.render("menu.job.experience", player, mapOf(
-                "xp" to text(locale.jobNumber(ecoJobs.xp(player, job), player)),
-                "required" to text(ecoJobs.requiredXp(player, job)),
-                "progress" to text(locale.jobNumber((ecoJobs.progress(player, job) * 100).coerceIn(0.0, 100.0), player)),
-            ))
-        }
+        val maximum = if (level >= job.maxLevel) locale.render("menu.job.maximum", player) else null
+        // Older inventory translations use the individual values instead of <experience>.
+        val experienceValues = mapOf(
+            "xp" to text(locale.jobNumber(ecoJobs.xp(player, job), player)),
+            "required" to (maximum ?: text(ecoJobs.requiredXp(player, job))),
+            "progress" to if (maximum != null) text(100)
+                else text(locale.jobNumber((ecoJobs.progress(player, job) * 100).coerceIn(0.0, 100.0), player)),
+        )
+        val experience = maximum ?: locale.render("menu.job.experience", player, experienceValues)
         val overview = if (usesDialog(player)) "dialog.job.overview" else "menu.job.overview-lore"
         inventory.setItem(element(view, "overview"), jobItem(job, player, overview, mapOf(
             "job" to ecoJobs.name(job),
@@ -481,7 +481,7 @@ class JobsMenu(
             "max" to text(job.maxLevel),
             "experience" to experience,
             "state" to state,
-        ) + conditions, "menu.job.overview-name", mapOf("job" to ecoJobs.name(job)),
+        ) + conditions + experienceValues, "menu.job.overview-name", mapOf("job" to ecoJobs.name(job)),
             loreBlocks = if (usesDialog(player)) mapOf("rewards" to ecoJobs.rewards(player, job, level.coerceAtLeast(1))) else emptyMap(),
         ))
         inventory.setItem(element(view, "scale"), item(settings().guiItems["job-scale"], player, "menu.job.scale-name", "menu.job.scale-lore", mapOf("max" to text(job.maxLevel))))

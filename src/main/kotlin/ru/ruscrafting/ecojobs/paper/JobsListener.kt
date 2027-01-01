@@ -103,10 +103,9 @@ class JobsListener(
         when (label) {
             "/ecojobs", "/ecojobs:ecojobs" -> if (' ' in message) return
             "/job", "/jobs", "/ecojobs:job", "/ecojobs:jobs" -> {
-                // EcoJobs also opens its old level GUI for /jobs <profession>.
-                // Leave native commands (including join and leave) to their owner.
-                val argument = message.substringAfter(' ', "").trimStart()
-                if (argument.isNotEmpty() && (' ' in argument || !isProfession(argument.lowercase()))) return
+                // EcoJobs opens its level GUI from the first argument even with trailing text.
+                val first = message.substringAfter(' ', "").trimStart().substringBefore(' ').lowercase()
+                if (first.isNotEmpty() && !isProfession(first)) return
             }
             else -> return
         }

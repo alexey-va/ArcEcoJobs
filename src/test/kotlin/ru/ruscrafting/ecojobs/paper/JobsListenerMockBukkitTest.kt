@@ -117,12 +117,13 @@ class JobsListenerMockBukkitTest : StringSpec({
                 val entries = listOf(
                     "  /JoBs  ", "/job", "/EcoJobs ", "/ecojobs:job", "/ecojobs:jobs",
                     "/EcoJobs:EcoJobs", "/jobs miner", "/ecojobs:job  MiNeR",
+                    "/jobs miner extra", "/job miner 2", "/ecojobs:jobs   MiNeR  2",
                 )
                 entries.forEach {
                     paper.callEvent(PlayerCommandPreprocessEvent(allowed, it)).isCancelled shouldBe true
                 }
                 listOf(
-                    "/jobs list", "/jobs join miner", "/job leave miner", "/jobs miner extra",
+                    "/jobs list", "/jobs join miner", "/job leave miner", "/jobs top miner",
                     "/ecojobs reload", "/ecojobs:ecojobs givexp QA miner 1", "/ecojobs:jobs leave miner",
                     "/minecraft:jobs", "/other:ecojobs", "/jobsplus", "/arcjobs shop",
                 ).forEach {

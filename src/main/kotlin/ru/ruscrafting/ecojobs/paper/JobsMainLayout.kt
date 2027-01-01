@@ -145,13 +145,15 @@ internal object JobsMainLayout {
             JobsDialogStyle.Role.UNAVAILABLE -> Component.text("× ", TextColor.color(0xff796d))
             else -> null
         }
-        // A 79px Explorer caption fits beside the narrower compass. State markers always
-        // get their own space, including for operator-defined job names.
-        val inset = if (job.id == "explorer" && mark == null) 17 else NAME_X
+        // A status marker can stand in for the profession icon on a narrow tile.
+        val iconInset = if (job.id == "explorer") 17 else NAME_X
         val markWidth = mark?.let { requireNotNull(DialogTextLayout.naturalWidth(it)) } ?: 0
-        val name = fit(button.label, button.width - 4 - inset - markWidth)
+        val room = button.width - 4 - markWidth
+        val showIcon = mark == null || (DialogTextLayout.naturalWidth(button.label) ?: Int.MAX_VALUE) <= room - iconInset
+        val inset = if (showIcon) iconInset else 3
+        val name = fit(button.label, room - inset)
         return button.copy(label = theme.buttonLabel(button.width) {
-            at(if (inset == NAME_X) 1 else 0, symbol, advance)
+            if (showIcon) at(if (inset == NAME_X) 1 else 0, symbol, advance)
             if (mark != null) at(inset, mark, markWidth)
             at(inset + markWidth, name, requireNotNull(DialogTextLayout.naturalWidth(name)))
         })

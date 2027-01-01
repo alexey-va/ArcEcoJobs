@@ -325,7 +325,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 refreshed.assertMainGrid()
                 caption(refreshed.buttons[12].label) shouldBe "Мои работы"
                 caption(refreshed.buttons[4].label) shouldBe "✔ Шахтер"
-                caption(refreshed.buttons[11].label).startsWith("× Исслед") shouldBe true
+                caption(refreshed.buttons[11].label) shouldBe "× Исследователь"
                 plain(refreshed.buttons[11].tooltip).contains("[Недоступно] Исследователь") shouldBe true
                 refreshed.buttons[11].onClick.handle(mockk(relaxed = true))
                 screens.last().buttons.none { it.id.value == "action" } shouldBe true
@@ -791,6 +791,33 @@ class JobsMenuMockBukkitTest : StringSpec({
         }
     }
 
+    "inventory job cards resolve legacy XP values alongside the current experience line" {
+        MockBukkitTestRuntime.open().use { paper ->
+            menuHarness(paper).use { h ->
+                val job = mockJob(h)
+                val translations = h.locale.prepare(h.dataFolder.toFile())
+                listOf(translations.russian, translations.english).forEach {
+                    it.set("menu.job.overview-lore", listOf("<xp> / <required> (<progress>%)", "<experience>"))
+                }
+                h.locale.install(translations)
+                every { h.ecoJobs.xp(h.player, job) } returns 42.5
+                every { h.ecoJobs.progress(h.player, job) } returns 0.425
+                fun overview(): List<String> {
+                    h.menu.open(h.player, JobsView.JobCard("miner", JobsView.Main))
+                    return requireNotNull(h.player.openInventory.topInventory.getItem(13)?.lore()).map(::plain)
+                }
+                overview() shouldBe listOf("42,5 / 100 (42,5%)", "Опыт 42,5 / 100 (42,5%)")
+                val maximum = job.maxLevel
+                every { h.ecoJobs.level(h.player, job) } returns maximum
+                overview() shouldBe listOf("42,5 / Максимальный уровень (100%)", "Максимальный уровень")
+                verify(exactly = 2) { h.ecoJobs.xp(h.player, job) }
+                verify(exactly = 1) { h.ecoJobs.requiredXp(h.player, job) }
+                verify(exactly = 1) { h.ecoJobs.progress(h.player, job) }
+                verify(exactly = 0) { job.getExpForLevel(maximum + 1) }
+            }
+        }
+    }
+
     "job cards show provider fees and retained progress before joining in both languages" {
         MockBukkitTestRuntime.open().use { paper ->
             val screens = mutableListOf<PaperDialogScreen>()
@@ -1117,6 +1144,11 @@ class JobsMenuMockBukkitTest : StringSpec({
                     paper.performTicks(1)
                 }
                 h.menu.openRoot(h.player)
+                val root = screens.last()
+                root.assertMainGrid()
+                caption(root.buttons[11].label) shouldBe "✔ Исследователь"
+                caption(root.buttons[4].label) shouldBe "✔ Шахтер"
+                buttonIcon(root.buttons[4].label) shouldBe Character.toString(0x10A017)
                 click("active")
                 val grid = screens.last()
                 grid.assertMainGrid()
@@ -1666,8 +1698,12 @@ private fun PaperDialogScreen.assertMainGrid() {
             else plain(it.label).contains(Character.toString(art)) shouldBe true
             it.tooltip shouldBe Component.empty()
         } else {
-            buttonIcon(it.label).codePoints().count() shouldBe 1L
-            caption(it.label).isNotBlank() shouldBe true
+            val icons = buttonIcon(it.label).codePoints().count()
+            val title = caption(it.label)
+            if (icons == 0L && it.id.value.startsWith("job_")) {
+                (title.startsWith("✔ ") || title.startsWith("× ")) shouldBe true
+            } else icons shouldBe 1L
+            title.isNotBlank() shouldBe true
         }
     }
 }
@@ -1676,6 +1712,7 @@ private class JobsMenuHarness(
     val plugin: JavaPlugin,
     val player: PlayerMock,
     val menu: JobsMenu,
+    val locale: JobsLocale,
     val ecoJobs: EcoJobsBridge,
     val layouts: JobsMenuLayouts,
     val boosts: BoostService,
@@ -1785,7 +1822,7 @@ private fun menuHarness(
         JobsListener({ settings }, locale, menu, boosts, vouchers),
         plugin,
     )
-    return JobsMenuHarness(plugin, player, menu, ecoJobs, layouts, boosts, boosters, vouchers, dataFolder,
+    return JobsMenuHarness(plugin, player, menu, locale, ecoJobs, layouts, boosts, boosters, vouchers, dataFolder,
         bridgeTasks, bridgeNative, bridgeWorker, dialogDisplay)
 }
 

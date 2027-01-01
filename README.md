@@ -1,6 +1,9 @@
 # ArcEcoJobs
 
-Native Paper dialogs are the default for `/arcjobs`, `/jobs`, and `/job`.
+Native Paper dialogs are the default for `/arcjobs` and `/ajobs`.
+With `commands.intercept-ecojobs-root` enabled, `/job`, `/jobs`, `/ecojobs`,
+their `ecojobs:` forms and `/jobs <profession>` open the same board.
+EcoJobs still processes join, leave and administrative subcommands.
 All existing views share the same data and actions with the original inventory menu.
 Use `/arcjobs inventory` for that fallback, `/arcjobs dialog` to open a dialog explicitly,
 or set `gui.presentation: inventory` and reload to change the server default.
@@ -195,10 +198,11 @@ accepted. XP boosts and earned XP are observed independently through
 ## Earnings history
 
 Each job card shows the player's money and XP earned today, during the current
-hour, and across the last seven calendar days. The history screen contains one
-entry per day; selecting a day opens its 24-hour breakdown. This is personal
-analytics, not an authoritative economy ledger, and it begins collecting only
-after the feature is deployed.
+hour, and across the last seven calendar days. The native history lists days
+with money or XP and opens their active hours in the reporting time zone.
+The inventory view retains the full calendar and all 24 hourly buckets.
+This personal report starts when the feature is deployed. Use the economy
+ledger for reconciliation.
 
 Events are combined into one in-memory bucket per player, job, and UTC hour,
 then written to the shared MySQL database every 10 seconds on a dedicated

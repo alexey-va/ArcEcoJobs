@@ -11,7 +11,10 @@ import org.bukkit.entity.Player
 import ru.ruscrafting.ecojobs.domain.DurationParser
 import ru.ruscrafting.ecojobs.domain.Multipliers
 import java.io.File
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.time.Duration
+import java.util.Locale
 
 class JobsLocale(
     dataFolder: File,
@@ -62,6 +65,22 @@ class JobsLocale(
             blocks.entries.firstOrNull { (name) -> raw == "<$name>" }?.value
                 ?: listOf(deserialize(raw, audience, values))
         }
+    }
+
+    private val jobNumbers = listOf(false, true).associateWith { russian ->
+        DecimalFormat("#,##0.##", DecimalFormatSymbols(Locale.US).apply {
+            if (russian) {
+                groupingSeparator = ' '
+                decimalSeparator = ','
+            }
+        })
+    }
+
+    /** Menu components are assembled on the server thread. */
+    internal fun jobNumber(value: Number, audience: CommandSender): String {
+        val format = jobNumbers.getValue(usesRussian(audience))
+        if (value.toDouble() > 0.0 && value.toDouble() < 0.01) return "<" + format.format(0.01)
+        return format.format(value)
     }
 
     fun text(value: Any?): Component = Component.text(value?.toString().orEmpty())

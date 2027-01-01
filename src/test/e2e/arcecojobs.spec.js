@@ -33,25 +33,25 @@ async function moveNearBlock(player, target) {
   }
 }
 
-async function placeBlock(player, x, y, z) {
+async function placeBlock(player, x, y, z, material = 'stone') {
   const target = player.bot.entity.position.clone().set(x, y, z);
   await moveNearBlock(player, target);
   const reference = player.bot.blockAt(target.offset(0, -1, 0));
   // Random ticks can turn the grass under the first stone into dirt before the next placement.
   assert.equal(reference?.boundingBox, 'block', `missing solid support below ${target}`);
   assert.equal(player.bot.blockAt(target)?.name, 'air', `placement target ${target} must start empty`);
-  await player.bot.equip(player.bot.inventory.items().find(item => item.name === 'stone'), 'hand');
+  await player.bot.equip(player.bot.inventory.items().find(item => item.name === material), 'hand');
   await player.bot.placeBlock(reference, target.clone().set(0, 1, 0));
-  await waitUntil(() => player.bot.blockAt(target)?.name === 'stone', {
+  await waitUntil(() => player.bot.blockAt(target)?.name === material, {
     timeout: 5000, message: `block was not placed at ${x},${y},${z}`,
   });
 }
 
-async function breakBlock(player, x, y, z) {
+async function breakBlock(player, x, y, z, material = 'stone') {
   const target = player.bot.entity.position.clone().set(x, y, z);
   await moveNearBlock(player, target);
   const block = player.bot.blockAt(target);
-  assert.equal(block?.name, 'stone', `missing placed stone at ${target}`);
+  assert.equal(block?.name, material, `missing ${material} at ${target}`);
   await player.bot.equip(player.bot.inventory.items().find(item => item.name === 'diamond_pickaxe'), 'hand');
   await player.bot.dig(block);
   await waitUntil(() => player.bot.blockAt(target)?.name === 'air', {
@@ -200,6 +200,33 @@ test('Builder pays new coordinates and blocks repeated coordinates for both XP a
   );
   assert.ok(Math.abs(afterResumed.xp - afterRepeat.xp - 12 * 1.2) < 1e-8);
   assert.equal(afterResumed.balance - afterRepeat.balance, 4);
+  await player.deOp();
+});
+
+test('Miner pays an immediate ore bonus only on natural blocks', async ({ player }) => {
+  await player.makeOp();
+  player.chat('/arce2e setup miner');
+  await expect(player).toHaveReceivedMessage('E2E_SETUP');
+  await player.bot.waitForTicks(100);
+  await player.teleport(32.5, 65, 2.5);
+  await player.giveItem('diamond_pickaxe', 1);
+  await player.giveItem('diamond_ore', 1);
+  const before = await state(player, 'miner');
+  const target = player.bot.entity.position.clone().set(32, 65, 0);
+  // The disposable flat world has no naturally generated ore at the surface.
+  player.chat('/minecraft:setblock 32 65 0 minecraft:diamond_ore');
+  await waitUntil(() => player.bot.blockAt(target)?.name === 'diamond_ore', {
+    timeout: 5000, message: 'missing natural ore fixture',
+  });
+  await breakBlock(player, 32, 65, 0, 'diamond_ore');
+  const paid = await waitForState(player, current => current.balance > before.balance,
+    'natural ore did not pay before the first ten-block reward', 'miner');
+  assert.equal(paid.balance - before.balance, 0.25);
+  assert.equal(paid.xp - before.xp, 0.5);
+
+  await placeBlock(player, 32, 65, 0, 'diamond_ore');
+  await breakBlock(player, 32, 65, 0, 'diamond_ore');
+  assert.deepEqual(await state(player, 'miner'), paid, 'player-placed ore must give neither XP nor money');
   await player.deOp();
 });
 

@@ -1,5 +1,5 @@
 name: "&6Шахтер"
-description: "&7Добывайте природные блоки киркой."
+description: "&7Копайте киркой. За руду — двойная плата."
 unlocked-by-default: true
 reset-on-quit: false
 join-price: 0
@@ -15,7 +15,7 @@ xp-gain-methods:
     conditions: &pickaxe
       - id: in_mainhand
         args:
-          items:
+          items: &pickaxes
             - "*wooden_pickaxe"
             - "*stone_pickaxe"
             - "*iron_pickaxe"
@@ -27,15 +27,20 @@ level-placeholders:
     value: "2.5 * (1 + (%level% - 1) * 0.03)"
   - id: blocks
     value: "ceil(10 - %level% / 10)"
+  - id: ore_bonus
+    value: "2.5 * (1 + (%level% - 1) * 0.03) / ceil(10 - %level% / 10)"
 effects-description:
   1:
-    - "&8• &a%money% &f\U0001F4B0 &7за каждые &e%blocks% &7природных блоков."
+    - "&8• &a%money%&f\U0001F4B0 &7за &e%blocks% &7природных блоков."
+    - "&8• &a+%ore_bonus%&f\U0001F4B0 &7за каждый блок руды."
 rewards-description:
   1:
-    - "&8• &a%money% &f\U0001F4B0 &7за каждые &e%blocks% &7природных блоков."
+    - "&8• &a%money%&f\U0001F4B0 &7за &e%blocks% &7природных блоков."
+    - "&8• &a+%ore_bonus%&f\U0001F4B0 &7за каждый блок руды."
 level-up-messages:
   1:
-    - "&8• &a%money% &f\U0001F4B0 &7за каждые &e%blocks% &7природных блоков."
+    - "&8• &a%money%&f\U0001F4B0 &7за &e%blocks% &7природных блоков."
+    - "&8• &a+%ore_bonus%&f\U0001F4B0 &7за каждый блок руды."
 effects:
   - id: give_money
     args:
@@ -43,8 +48,39 @@ effects:
       amount: "(2.5 * (1 + (%level% - 1) * 0.03)) * %arcecojobs_boost_miner_money_multiplier% * %arcecojobs_earnings_miner_money_marker%"
     conditions: *pickaxe
     filters:
+      items: *pickaxes
       player_placed: false
       is_expression_true: "%arcecojobs_work_miner_allowed%"
+    triggers:
+      - mine_block
+  - id: give_money
+    args:
+      amount: "(2.5 * (1 + (%level% - 1) * 0.03) / ceil(10 - %level% / 10)) * %arcecojobs_boost_miner_money_multiplier% * %arcecojobs_earnings_miner_money_marker%"
+    conditions: *pickaxe
+    filters:
+      is_expression_true: "%arcecojobs_work_miner_allowed%"
+      player_placed: false
+      items: *pickaxes
+      blocks:
+        - coal_ore
+        - copper_ore
+        - iron_ore
+        - gold_ore
+        - redstone_ore
+        - lapis_ore
+        - diamond_ore
+        - emerald_ore
+        - deepslate_coal_ore
+        - deepslate_copper_ore
+        - deepslate_iron_ore
+        - deepslate_gold_ore
+        - deepslate_redstone_ore
+        - deepslate_lapis_ore
+        - deepslate_diamond_ore
+        - deepslate_emerald_ore
+        - nether_quartz_ore
+        - nether_gold_ore
+        - ancient_debris
     triggers:
       - mine_block
 conditions: []

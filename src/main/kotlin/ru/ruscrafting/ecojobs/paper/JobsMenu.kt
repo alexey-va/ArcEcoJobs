@@ -42,6 +42,8 @@ import ru.ruscrafting.ecojobs.domain.Multipliers
 import ru.ruscrafting.ecojobs.earnings.EarningsReport
 import ru.ruscrafting.ecojobs.earnings.EarningsService
 import ru.ruscrafting.ecojobs.earnings.EarningsTotals
+import ru.ruscrafting.ecojobs.earnings.localDate
+import ru.ruscrafting.ecojobs.earnings.localDateTime
 import ru.ruscrafting.ecojobs.integration.EcoJobsBridge
 import ru.ruscrafting.ecojobs.integration.JobCost
 import ru.ruscrafting.ecojobs.integration.JobJoinBlock
@@ -65,8 +67,11 @@ sealed interface JobsView {
     data class JoinConfirm(val back: JobCard) : JobsView
     data class LeaveConfirm(val jobId: String, val back: JobsView) : JobsView
     data class Levels(val jobId: String, val page: Int, val back: JobsView) : JobsView
-    data class Earnings(val jobId: String, val page: Int, val back: JobsView) : JobsView
-    data class EarningsHours(val jobId: String, val date: LocalDate, val back: JobsView) : JobsView
+    data class Earnings(
+        val jobId: String, val page: Int, val back: JobsView,
+        val dates: List<LocalDate> = emptyList(),
+    ) : JobsView
+    data class EarningsHours(val jobId: String, val date: LocalDate, val back: JobsView, val page: Int = 1) : JobsView
     data class LeaderboardSelector(val page: Int, val back: JobsView) : JobsView
     data class Leaderboard(val jobId: String?, val page: Int, val back: JobsView) : JobsView
     data class Boosts(val jobId: String?, val page: Int, val back: JobsView) : JobsView
@@ -158,6 +163,7 @@ class JobsMenu(
         val frame: PaperMenuFrame,
         val membership: JobMembership? = null,
         val leaderboard: LeaderboardPage? = null,
+        val progress: ProgressPage? = null,
         var detailSlot: Int? = null,
         var revision: Long = 0,
         var processing: Boolean = false,
@@ -394,15 +400,21 @@ class JobsMenu(
         val inventory = inventory(player, current, if (view.activeOnly) "menu.catalog.title-active" else "menu.catalog.title")
         val visibleJobs = jobs.page(current.page, content.size)
         val workerCounts = ecoJobs.onlineWorkerCounts(visibleJobs)
+        val compact = view.activeOnly && usesDialog(player)
+        val labels = mutableMapOf<Int, Component>()
         visibleJobs.forEachIndexed { index, job ->
             val state = when {
                 ecoJobs.active(player, job) -> locale.render("menu.catalog.state-active", player)
                 ecoJobs.has(player, job) -> locale.render("menu.catalog.state-available", player)
                 else -> locale.render("menu.catalog.state-locked", player)
             }
+            val level = ecoJobs.level(player, job)
+            if (compact) labels[content[index]] = JobsMainLayout.activeProfession(
+                job.id, titleText(ecoJobs.name(job)), locale.render("dialog.levels.short", player, mapOf("level" to text(level))),
+            )
             inventory.setItem(content[index], jobItem(job, player, "menu.catalog.job-lore", mapOf(
                 "description" to ecoJobs.description(job),
-                "level" to text(ecoJobs.level(player, job)),
+                "level" to text(level),
                 "max" to text(job.maxLevel),
                 "state" to state,
                 "workers" to text(workerCounts[index]),
@@ -412,7 +424,17 @@ class JobsMenu(
             item(settings().guiItems["empty"], player, "menu.catalog.empty-name", "menu.catalog.empty-lore")
         } else item(settings().guiItems["empty"], player, "menu.catalog.no-jobs"))
         navigation(inventory, player, current, current.page, pages)
-        show(player, current, inventory)
+        val progress = if (compact && jobs.isNotEmpty()) {
+            val profile = locale.lines("menu.main.profile-lore", player, mapOf(
+                "player" to text(player.name), "active" to text(jobs.size), "limit" to text(ecoJobs.limit(player)),
+                "level" to text(ecoJobs.totalLevel(player)),
+            )).dropWhile { plain.serialize(it).isBlank() }
+            ProgressPage(listOf(JobsProgressLayout.panel(
+                JobsDialogStyle.text(Component.join(net.kyori.adventure.text.JoinConfiguration.newlines(), profile)),
+                ru.arc.paper.menu.DialogTables.PanelSkin.COCOA,
+            )), labels)
+        } else null
+        show(player, current, inventory, progress = progress)
     }
 
     private fun clickCatalog(player: Player, view: JobsView.Catalog, slot: Int) {
@@ -441,16 +463,27 @@ class JobsMenu(
             },
             player,
         )
-        inventory.setItem(element(view, "overview"), jobItem(job, player, "menu.job.overview-lore", mapOf(
+        val level = ecoJobs.level(player, job)
+        val experience = if (level >= job.maxLevel) {
+            locale.render("menu.job.maximum", player)
+        } else {
+            locale.render("menu.job.experience", player, mapOf(
+                "xp" to text(locale.jobNumber(ecoJobs.xp(player, job), player)),
+                "required" to text(ecoJobs.requiredXp(player, job)),
+                "progress" to text(locale.jobNumber((ecoJobs.progress(player, job) * 100).coerceIn(0.0, 100.0), player)),
+            ))
+        }
+        val overview = if (usesDialog(player)) "dialog.job.overview" else "menu.job.overview-lore"
+        inventory.setItem(element(view, "overview"), jobItem(job, player, overview, mapOf(
             "job" to ecoJobs.name(job),
             "description" to ecoJobs.description(job),
-            "level" to text(ecoJobs.level(player, job)),
+            "level" to text(level),
             "max" to text(job.maxLevel),
-            "xp" to text(number.format(ecoJobs.xp(player, job))),
-            "required" to text(ecoJobs.requiredXp(player, job)),
-            "progress" to text(number.format((ecoJobs.progress(player, job) * 100).coerceIn(0.0, 100.0))),
+            "experience" to experience,
             "state" to state,
-        ) + conditions, "menu.job.overview-name", mapOf("job" to ecoJobs.name(job))))
+        ) + conditions, "menu.job.overview-name", mapOf("job" to ecoJobs.name(job)),
+            loreBlocks = if (usesDialog(player)) mapOf("rewards" to ecoJobs.rewards(player, job, level.coerceAtLeast(1))) else emptyMap(),
+        ))
         inventory.setItem(element(view, "scale"), item(settings().guiItems["job-scale"], player, "menu.job.scale-name", "menu.job.scale-lore", mapOf("max" to text(job.maxLevel))))
         inventory.setItem(element(view, "earnings"), earningsSummaryItem(player, null))
         inventory.setItem(element(view, "leaderboard"), item(settings().guiItems["job-leaderboard"], player, "menu.job.leaderboard-name", "menu.job.leaderboard-lore", mapOf(
@@ -627,21 +660,31 @@ class JobsMenu(
         val currentView = view.copy(page = view.page.coerceIn(1, pages))
         val inventory = inventory(player, currentView, "menu.levels.title", mapOf("job" to titleText(ecoJobs.name(job))))
         val playerLevel = ecoJobs.level(player, job)
+        val requirements = linkedMapOf<Int, Pair<Int, Double>>()
         ((currentView.page - 1) * content.size + 1..minOf(currentView.page * content.size, job.maxLevel)).forEachIndexed { index, level ->
             val state = when {
                 level < playerLevel -> Triple("level-reached", "menu.levels.reached-name", "menu.levels.status-reached")
                 level == playerLevel -> Triple("level-current", "menu.levels.current-name", "menu.levels.status-current")
                 else -> Triple("level-future", "menu.levels.future-name", "menu.levels.status-future")
             }
+            val required = job.getExpForLevel(level)
+            requirements[content[index]] = level to required
             val rewards = ecoJobs.rewards(player, job, level).ifEmpty { listOf(locale.render("menu.levels.no-rewards", player)) }
             inventory.setItem(content[index], item(settings().guiItems[state.first], player, state.second, "menu.levels.lore", mapOf(
                 "level" to text(level),
-                "required" to text(number.format(job.getExpForLevel(level))),
+                "required" to text(if (required.isFinite()) locale.jobNumber(required, player) else "—"),
                 "status" to locale.render(state.third, player),
             ), loreBlocks = mapOf("rewards" to rewards)))
         }
         navigation(inventory, player, currentView, currentView.page, pages)
-        show(player, currentView, inventory)
+        val progress = if (usesDialog(player)) {
+            val target = if (playerLevel < job.maxLevel) job.getExpForLevel(playerLevel + 1)
+                .takeIf { it.isFinite() && it > 0 } else null
+            JobsProgressLayout(player, locale).levels(
+                playerLevel, job.maxLevel, ecoJobs.xp(player, job), target, requirements,
+            )
+        } else null
+        show(player, currentView, inventory, progress = progress)
     }
 
     private fun openEarnings(player: Player, view: JobsView.Earnings) {
@@ -653,7 +696,7 @@ class JobsMenu(
             mapOf("job" to titleText(ecoJobs.name(job))),
         )
         inventory.setItem(element(view, "status"), earningsLoadingItem(player))
-        navigation(inventory, player, view, view.page, pageCount(settings().earnings.retentionDays, content(view, player).size))
+        inventory.setItem(element(view, "back"), backItem(player))
         show(player, view, inventory)
         loadEarnings(player, view) { report -> renderEarnings(player, view, report) }
     }
@@ -661,19 +704,34 @@ class JobsMenu(
     private fun renderEarnings(player: Player, view: JobsView.Earnings, report: EarningsReport) {
         val job = ecoJobs.job(view.jobId) ?: return open(player, view.back)
         val content = content(view, player)
-        val pages = pageCount(settings().earnings.retentionDays, content.size)
-        val current = view.copy(page = view.page.coerceIn(1, pages))
+        val now = ZonedDateTime.now(report.zoneId)
+        val today = now.toLocalDate()
+        val retention = settings().earnings.retentionDays
+        val first = today.minusDays(retention - 1L)
+        val days = report.hourly.groupingBy { it.localDate(report.zoneId) }
+            .fold(EarningsTotals()) { sum, entry -> sum + entry.totals }
+            .filter { (date, totals) -> date in first..today && !totals.empty }
+        val dates = if (usesDialog(player)) days.keys.sortedDescending()
+            else List(retention) { today.minusDays(it.toLong()) }
+        val pages = pageCount(dates.size, content.size)
+        val current = view.copy(page = view.page.coerceIn(1, pages), dates = dates)
         val inventory = inventory(
             player,
             current,
             "menu.earnings.title",
             mapOf("job" to titleText(ecoJobs.name(job))),
         )
-        inventory.setItem(element(current, "summary"), earningsSummaryItem(player, report))
-        val today = LocalDate.now(settings().earnings.zoneId)
-        val dates = (0 until settings().earnings.retentionDays).map { today.minusDays(it.toLong()) }
-        dates.page(current.page, content.size).forEachIndexed { index, date ->
-            val totals = report.forDate(date)
+        val visible = dates.page(current.page, content.size)
+        val progress = if (usesDialog(player)) {
+            JobsProgressLayout(player, locale).history(
+                days, today, report.forHour(today, now.hour), retention, content.zip(visible).toMap(), current.page, pages,
+            )
+        } else {
+            inventory.setItem(element(current, "summary"), earningsSummaryItem(player, report))
+            null
+        }
+        visible.forEachIndexed { index, date ->
+            val totals = days[date] ?: EarningsTotals()
             inventory.setItem(
                 content[index],
                 item(
@@ -681,38 +739,25 @@ class JobsMenu(
                     player,
                     if (date == today) "menu.earnings.today-name" else "menu.earnings.day-name",
                     "menu.earnings.day-lore",
-                    earningsValues(totals) + ("date" to text(formatDate(date))),
+                    earningsValues(player, totals) + ("date" to text(formatDate(date))),
                 ),
             )
         }
         navigation(inventory, player, current, current.page, pages)
-        replaceFrame(player, view, current, inventory)
+        replaceFrame(player, view, current, inventory, progress = progress)
     }
 
     private fun clickEarnings(player: Player, view: JobsView.Earnings, slot: Int) {
-        if (slot == element(view, "summary")) {
-            open(
-                player,
-                JobsView.EarningsHours(view.jobId, LocalDate.now(settings().earnings.zoneId), view),
-            )
-            return
-        }
         val content = content(view, player)
         val index = content.indexOf(slot)
-        if (index >= 0) {
-            val offset = (view.page - 1) * content.size + index
-            if (offset < settings().earnings.retentionDays) {
-                val date = LocalDate.now(settings().earnings.zoneId).minusDays(offset.toLong())
-                open(player, JobsView.EarningsHours(view.jobId, date, view))
-                return
-            }
+        // The player may leave the menu open across midnight. Use the date they actually saw.
+        val date = when {
+            index >= 0 -> view.dates.getOrNull((view.page - 1) * content.size + index)
+            slot == element(view, "summary") -> view.dates.firstOrNull()
+            else -> null
         }
-        clickPaged(
-            player,
-            view,
-            slot,
-            pageCount(settings().earnings.retentionDays, content.size),
-        )
+        if (date != null) return open(player, JobsView.EarningsHours(view.jobId, date, view))
+        clickPaged(player, view, slot, pageCount(view.dates.size, content.size))
     }
 
     private fun openEarningsHours(player: Player, view: JobsView.EarningsHours) {
@@ -733,12 +778,22 @@ class JobsMenu(
                 "menu.earnings.hours-title",
                 mapOf("job" to titleText(ecoJobs.name(job)), "date" to text(formatDate(view.date))),
             )
+            if (usesDialog(player)) {
+                val hours = report.hourly.mapNotNull { entry ->
+                    val local = entry.localDateTime(report.zoneId)
+                    if (local.toLocalDate() == view.date && !entry.totals.empty) local.hour to entry.totals else null
+                }.groupingBy { it.first }.fold(EarningsTotals()) { sum, entry -> sum + entry.second }
+                val progress = JobsProgressLayout(player, locale).hours(view.date, report.zoneId, hours, view.page)
+                rendered.setItem(element(view, "back"), backItem(player))
+                replaceFrame(player, view, view, rendered, progress = progress)
+                return@loadEarnings
+            }
             rendered.setItem(element(view, "summary"), item(
                 settings().guiItems["earnings-loading"],
                 player,
                 "menu.earnings.day-summary-name",
                 "menu.earnings.day-summary-lore",
-                earningsValues(report.forDate(view.date)) + ("date" to text(formatDate(view.date))),
+                earningsValues(player, report.forDate(view.date)) + ("date" to text(formatDate(view.date))),
             ))
             (0..23).forEach { hour ->
                 val totals = report.forHour(view.date, hour)
@@ -749,7 +804,7 @@ class JobsMenu(
                         player,
                         "menu.earnings.hour-name",
                         "menu.earnings.hour-lore",
-                        earningsValues(totals) + mapOf(
+                        earningsValues(player, totals) + mapOf(
                             "from" to text(hourLabel(hour)),
                             "to" to text(hourLabel((hour + 1) % 24)),
                         ),
@@ -800,12 +855,12 @@ class JobsMenu(
             "menu.earnings.summary-name",
             "menu.earnings.summary-lore",
             mapOf(
-                "today_money" to text(formatAmount(today.money)),
-                "today_xp" to text(formatAmount(today.xp)),
-                "hour_money" to text(formatAmount(hour.money)),
-                "hour_xp" to text(formatAmount(hour.xp)),
-                "week_money" to text(formatAmount(week.money)),
-                "week_xp" to text(formatAmount(week.xp)),
+                "today_money" to text(locale.jobNumber(today.money, player)),
+                "today_xp" to text(locale.jobNumber(today.xp, player)),
+                "hour_money" to text(locale.jobNumber(hour.money, player)),
+                "hour_xp" to text(locale.jobNumber(hour.xp, player)),
+                "week_money" to text(locale.jobNumber(week.money, player)),
+                "week_xp" to text(locale.jobNumber(week.xp, player)),
             ),
         )
     }
@@ -816,12 +871,11 @@ class JobsMenu(
     private fun earningsUnavailableItem(player: Player): ItemStack =
         item(settings().guiItems["earnings-unavailable"], player, "menu.earnings.unavailable-name", "menu.earnings.unavailable-lore")
 
-    private fun earningsValues(totals: EarningsTotals): Map<String, Component> = mapOf(
-        "money" to text(formatAmount(totals.money)),
-        "xp" to text(formatAmount(totals.xp)),
+    private fun earningsValues(player: Player, totals: EarningsTotals): Map<String, Component> = mapOf(
+        "money" to text(locale.jobNumber(totals.money, player)),
+        "xp" to text(locale.jobNumber(totals.xp, player)),
     )
 
-    private fun formatAmount(value: java.math.BigDecimal): String = number.format(value.stripTrailingZeros())
     private fun formatDate(date: LocalDate): String = "%02d.%02d.%04d".format(date.dayOfMonth, date.monthValue, date.year)
     private fun hourLabel(hour: Int): String = "%02d:00".format(hour)
 
@@ -1259,12 +1313,13 @@ class JobsMenu(
     private fun show(
         player: Player, view: JobsView, frame: PaperMenuFrame, membership: JobMembership? = null,
         leaderboard: LeaderboardPage? = null,
+        progress: ProgressPage? = null,
     ) {
         val presentation = presentations.getValue(player.uniqueId)
         if (presentation == JobsMenuPresentation.DIALOG) {
             // DialogAfterAction.NONE keeps the client screen open across navigation and refreshes.
             // closeInventory here would send close_window and recenter the mouse on every click.
-            val active = ActiveFrame(view, frame, membership, leaderboard)
+            val active = ActiveFrame(view, frame, membership, leaderboard, progress)
             activeFrames[player.uniqueId] = active
             showDialog(player, active)
         } else {
@@ -1277,7 +1332,7 @@ class JobsMenu(
                 inventoryTransitions -= player.uniqueId
             }
             presentations[player.uniqueId] = presentation
-            activeFrames[player.uniqueId] = ActiveFrame(view, frame, membership, leaderboard)
+            activeFrames[player.uniqueId] = ActiveFrame(view, frame, membership, leaderboard, progress)
             menuRuntime.open(player, JobsMenuLayouts.menu(view)) {
                 val active = activeFrames[player.uniqueId] ?: ActiveFrame(view, frame)
                 active.frame.content { slot, _ -> dispatchClick(player, active.view, slot) }
@@ -1296,6 +1351,13 @@ class JobsMenu(
             direct = isDirectEntry(player.uniqueId, active.view),
             processing = active.processing,
             leaderboard = active.leaderboard,
+            progress = active.progress,
+            openHours = { page ->
+                if (current() && active.view is JobsView.EarningsHours) {
+                    if (player.hasPermission("arcecojobs.use")) open(player, active.view.copy(page = page))
+                    else dismiss(player)
+                }
+            },
             careers = if (active.view == JobsView.Main) {
                 // Keep larger, operator-defined catalogs on the paged path.
                 ecoJobs.jobs().takeIf { it.size <= 12 }.orEmpty().map { job ->
@@ -1476,9 +1538,10 @@ class JobsMenu(
 
     private fun replaceFrame(
         player: Player, expected: JobsView, next: JobsView, frame: PaperMenuFrame, leaderboard: LeaderboardPage? = null,
+        progress: ProgressPage? = null,
     ) {
         if (activeFrames[player.uniqueId]?.view != expected) return
-        val active = ActiveFrame(next, frame, leaderboard = leaderboard)
+        val active = ActiveFrame(next, frame, leaderboard = leaderboard, progress = progress)
         activeFrames[player.uniqueId] = active
         if (usesDialog(player)) showDialog(player, active) else menuRuntime.session(player)?.refresh()
     }
@@ -1494,7 +1557,7 @@ class JobsMenu(
     private fun content(view: JobsView, player: Player): List<Int> = layouts.region(view, "content").let {
         if (!usesDialog(player)) it else when (view) {
             is JobsView.EarningsHours -> it
-            is JobsView.Earnings -> it.take(6)
+            is JobsView.Earnings -> it.take(4)
             is JobsView.Shop -> it.take(9)
             else -> it.take(8)
         }
@@ -1552,12 +1615,13 @@ class JobsMenu(
         loreValues: Map<String, Component>,
         namePath: String? = null,
         nameValues: Map<String, Component> = emptyMap(),
+        loreBlocks: Map<String, List<Component>> = emptyMap(),
     ): ItemStack = job.getIcon(player).clone().apply {
         editMeta { meta ->
             meta.displayName(
                 (namePath?.let { locale.render(it, player, nameValues) } ?: ecoJobs.name(job)).decoration(TextDecoration.ITALIC, false),
             )
-            meta.lore(locale.lines(lorePath, player, loreValues).map { it.decoration(TextDecoration.ITALIC, false) })
+            meta.lore(locale.lines(lorePath, player, loreValues, loreBlocks).map { it.decoration(TextDecoration.ITALIC, false) })
         }
     }
 

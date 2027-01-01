@@ -220,10 +220,12 @@ menu:
       - '<description>'
       - ''
       - '<state>  <#b8b8b8>·  Уровень <#92bed8><level>/<max>'
-      - '<#b8b8b8>Опыт <#92bed8><xp> / <required> <#b8b8b8>(<progress>%)'
+      - '<experience>'
       - ''
       - '<#b8b8b8>Вступление: <join_price>  <#b8b8b8>·  Выход: <leave_price>'
       - '<retention>'
+    experience: '<#b8b8b8>Опыт <#92bed8><xp> / <required> <#b8b8b8>(<progress>%)'
+    maximum: '<#f4d87a>Максимальный уровень'
     scale-name: '<#92bed8>Уровни и награды'
     scale-lore:
       - ''
@@ -333,37 +335,27 @@ menu:
     hours-title: '<#20252b><job> · <date>'
     summary-name: '<#d8a657>Заработок'
     summary-lore:
-      - '<#8c8c8c>Сегодня'
-      - '<#e6fff3>Деньги: <#92bed8><today_money> <#8c8c8c>· <#e6fff3>Опыт: <#92bed8><today_xp>'
-      - '<#8c8c8c>Текущий час'
-      - '<#e6fff3>Деньги: <#92bed8><hour_money> <#8c8c8c>· <#e6fff3>Опыт: <#92bed8><hour_xp>'
-      - '<#8c8c8c>Последние 7 дней'
-      - '<#e6fff3>Деньги: <#92bed8><week_money> <#8c8c8c>· <#e6fff3>Опыт: <#92bed8><week_xp>'
-      - ''
-      - '<#92bed8>Нажмите, чтобы открыть историю'
-    today-name: '<#d8a657>Сегодня · <date>'
+      - '<#e8dfd2>Сегодня   <#f4d87a><today_money><white>💰</white>   <#86dcf1><today_xp> опыта'
+      - '<#e8dfd2>Текущий час   <#f4d87a><hour_money><white>💰</white>   <#86dcf1><hour_xp> опыта'
+      - '<#e8dfd2>За 7 дней   <#f4d87a><week_money><white>💰</white>   <#86dcf1><week_xp> опыта'
+    today-name: '<#9bd48d>Сегодня · <date>'
     day-name: '<#e6fff3><date>'
     day-lore:
-      - '<#e6fff3>Деньги: <#92bed8><money>'
-      - '<#e6fff3>Опыт: <#92bed8><xp>'
+      - '<#e8dfd2><date>   <#f4d87a><money><white>💰</white>   <#86dcf1><xp> опыта'
       - ''
-      - '<#92bed8>Нажмите для разбивки по часам'
-    day-summary-name: '<#d8a657><date>'
+      - '<#c4abff>Заработок по часам'
+    day-summary-name: '<#f4d87a><date>'
     day-summary-lore:
-      - '<#e6fff3>Деньги за день: <#92bed8><money>'
-      - '<#e6fff3>Опыт за день: <#92bed8><xp>'
+      - '<#e8dfd2>За день   <#f4d87a><money><white>💰</white>   <#86dcf1><xp> опыта'
     hour-name: '<#e6fff3><from>–<to>'
     hour-lore:
-      - '<#e6fff3>Деньги: <#92bed8><money>'
-      - '<#e6fff3>Опыт: <#92bed8><xp>'
-    loading-name: '<#d8a657>Считаем заработок…'
+      - '<#f4d87a><money><white>💰</white>   <#86dcf1><xp> опыта'
+    loading-name: '<#c4abff>Загружаем историю…'
     loading-lore:
-      - '<#e6fff3>Почасовые суммы читаются в фоне.'
-      - '<#8c8c8c>Меню обновится автоматически.'
-    unavailable-name: '<#e36d6d>История временно недоступна'
+      - '<#e8dfd2>Суммы появятся автоматически.'
+    unavailable-name: '<#ff6b61>История временно недоступна'
     unavailable-lore:
-      - '<#e6fff3>Профессии и выплаты продолжают работать.'
-      - '<#8c8c8c>Попробуйте открыть карточку позже.'
+      - '<#e8dfd2>Откройте «Заработок» чуть позже.'
 
   leaderboard:
     selector-title: '<#20252b>Лидеры'
@@ -578,6 +570,9 @@ booster:
       - '<#d5c6e7>Складывается <#fff2df>только время'
 
 dialog:
+  paging:
+    previous: '<#92bed8>Предыдущая'
+    next: '<#92bed8>Следующая'
   shop:
     description: '<#e8dfd2>Буст повышает <#9bd48d>доход и опыт<#e8dfd2> за работу.<newline>Голосуйте за сервер в <#92bed8>/vote<#e8dfd2>, чтобы получить жетоны.'
     processing: '<#e8dfd2>Проверяем оплату. Результат придёт в чат.'
@@ -601,17 +596,39 @@ dialog:
     description: '<#e8dfd2>Выбранные профессии отмечены галочкой.'
 
   job:
+    overview:
+      - '<description>'
+      - '<rewards>'
+      - ''
+      - '<state>   <#e8dfd2>Уровень <#c4abff><level>/<max>'
+      - '<experience>'
+      - '<#e8dfd2>Вступление <join_price>   <#e8dfd2>Выход <leave_price>'
+      - '<retention>'
     description: '<italic:false><#e6fff3>Развивайте профессию, выполняя её игровые действия.<newline><#969696>Уровни и награды, история дохода, рейтинг и усиления — ниже.'
   leave:
     description: '<italic:false><#e6fff3>Вы собираетесь покинуть профессию.<newline><#969696>Проверьте условия ниже. Выход произойдёт только после подтверждения.'
   levels:
-    description: '<#e8dfd2>Выберите уровень, чтобы посмотреть условия и награды.'
+    current: '<#e8dfd2>Уровень <#c4abff><level> из <max>'
+    maximum: '<#f4d87a>Максимальный уровень <level>'
+    progress: '<#86dcf1><xp> / <target> опыта'
+    next: '<#e8dfd2>До уровня <#f4d87a><level> <#e8dfd2>осталось <#86dcf1><remaining> опыта'
+    short: 'Ур. <level>'
+    threshold: '<#86dcf1><xp> XP'
+    now: '<#f4d87a>Сейчас'
 
   earnings:
-    description: '<#e8dfd2>Выберите день, чтобы посмотреть заработок по часам.'
+    empty: '<#e8dfd2>За последние <#f4d87a><days> дн.<#e8dfd2> начислений нет.<newline>Получите опыт профессии или первую выплату.'
+    today: '<#9bd48d>Сегодня'
+    hour: '<#e8dfd2>Текущий час'
+    week: '<#e8dfd2>За 7 дней'
+    history: '<#e8dfd2>Начисления за <#f4d87a><days> дн.    <#c4abff><page> из <pages>'
+    experience: '<#86dcf1><xp> опыта'
+    money: '<#f4d87a><money><white>💰</white>'
 
   earnings-hours:
-    description: '<#e8dfd2>Откройте час, чтобы посмотреть доход и опыт.'
+    moscow: '<#c4abff>За день, МСК'
+    zone: '<#c4abff>За день, <zone>'
+    empty: '<#e8dfd2>В этот день начислений нет.'
 
   leaderboard-selector:
     description: '<#e8dfd2>Сравните суммарный уровень или выберите профессию.'

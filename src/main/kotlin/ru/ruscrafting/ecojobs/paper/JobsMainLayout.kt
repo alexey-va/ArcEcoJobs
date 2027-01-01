@@ -97,6 +97,38 @@ internal object JobsMainLayout {
         return screen.copy(title = heading(screen.title), buttons = controls, exitButton = screen.exitButton?.let(::footer))
     }
 
+    fun activeProfession(id: String, name: Component, level: Component): Component {
+        val width = DialogTextLayout.naturalWidth(level) ?: return name
+        val inset = if (id == "explorer") 17 else NAME_X
+        val levelX = WIDTH - 7 - width
+        val title = fit(name.color(NamedTextColor.WHITE), levelX - inset - 4)
+        val symbol = Component.text(Character.toString(professions[id] ?: 0x10A017), NamedTextColor.WHITE)
+            .font(iconFont).shadowColor(ShadowColor.none())
+        return theme.buttonLabel(WIDTH) {
+            at(if (inset == NAME_X) 1 else 0, symbol, requireNotNull(DialogTextLayout.naturalWidth(symbol)))
+            at(inset, title, requireNotNull(DialogTextLayout.naturalWidth(title)))
+            at(levelX, level.color(TextColor.color(0xc4abff)), width)
+        }
+    }
+
+    fun progress(screen: PaperDialogScreen): PaperDialogScreen {
+        val buttons = buildList<PaperDialogButton> {
+            fun fill() = add(PaperDialogButton.decoration(PaperDialogActionId.of("fill_progress_$size"), landscape, WIDTH))
+            screen.buttons.forEach { button ->
+                if (screen.columns == 2 && size % 2 == 1 && button.id.value in setOf("previous", "next") &&
+                    last().id.value != "previous") fill()
+                if (screen.columns == 2 && size % 2 == 0 && button.id.value == "next") fill()
+                add(when (button.id.value) {
+                    "previous" -> icon(button, 0xF9063)
+                    "next" -> icon(button, 0xF9064)
+                    else -> button
+                })
+            }
+            if (screen.columns == 2 && size % 2 == 1) fill()
+        }
+        return screen.copy(title = heading(screen.title), buttons = buttons, exitButton = screen.exitButton?.let(::footer))
+    }
+
     private fun footer(exit: PaperDialogButton): PaperDialogButton {
         if (exit.closeDialogBeforeAction) return icon(exit, 0xF9060)
         val caption = exit.label.replaceText { it.match("^‹ ").replacement(Component.empty()).once() }

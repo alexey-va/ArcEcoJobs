@@ -110,21 +110,34 @@ class JobsListenerMockBukkitTest : StringSpec({
                     menu = menu,
                     boosts = mockk<BoostService>(),
                     vouchers = mockk<VoucherService>(),
+                    isProfession = { it == "miner" },
                 )
                 plugin.server.pluginManager.registerEvents(listener, plugin)
 
-                paper.callEvent(PlayerCommandPreprocessEvent(allowed, "  /JoBs  ")).isCancelled shouldBe true
-                paper.callEvent(PlayerCommandPreprocessEvent(allowed, "/job")).isCancelled shouldBe true
-                verify(exactly = 2) { menu.openRoot(allowed) }
-
-                paper.callEvent(PlayerCommandPreprocessEvent(allowed, "/jobs list")).isCancelled shouldBe false
-                paper.callEvent(PlayerCommandPreprocessEvent(allowed, "/minecraft:jobs")).isCancelled shouldBe false
-                verify(exactly = 2) { menu.openRoot(allowed) }
-
-                paper.callEvent(PlayerCommandPreprocessEvent(denied, "/jobs")).isCancelled shouldBe true
+                val entries = listOf(
+                    "  /JoBs  ", "/job", "/EcoJobs ", "/ecojobs:job", "/ecojobs:jobs",
+                    "/EcoJobs:EcoJobs", "/jobs miner", "/ecojobs:job  MiNeR",
+                )
+                entries.forEach {
+                    paper.callEvent(PlayerCommandPreprocessEvent(allowed, it)).isCancelled shouldBe true
+                }
+                listOf(
+                    "/jobs list", "/jobs join miner", "/job leave miner", "/jobs miner extra",
+                    "/ecojobs reload", "/ecojobs:ecojobs givexp QA miner 1", "/ecojobs:jobs leave miner",
+                    "/minecraft:jobs", "/other:ecojobs", "/jobsplus", "/arcjobs shop",
+                ).forEach {
+                    paper.callEvent(PlayerCommandPreprocessEvent(allowed, it)).isCancelled shouldBe false
+                }
+                paper.callEvent(PlayerCommandPreprocessEvent(allowed, "/ecojobs").apply { isCancelled = true })
+                paper.callEvent(PlayerCommandPreprocessEvent(denied, "/ecojobs")).isCancelled shouldBe true
                 verify(exactly = 0) { menu.openRoot(denied) }
                 PlainTextComponentSerializer.plainText().serialize(requireNotNull(denied.nextComponentMessage())) shouldBe
                     "message.no-permission"
+                every { settings.interceptEcoJobsRoot } returns false
+                entries.forEach {
+                    paper.callEvent(PlayerCommandPreprocessEvent(allowed, it)).isCancelled shouldBe false
+                }
+                verify(exactly = entries.size) { menu.openRoot(allowed) }
             }
         }
     }

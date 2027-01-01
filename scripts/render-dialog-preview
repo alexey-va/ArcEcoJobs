@@ -11,6 +11,10 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--ops-root', type=Path, default=Path.home() / 'mcserver')
 parser.add_argument('--client-jar', type=Path)
+parser.add_argument('--resource-pack', type=Path, help='Use a local copy of the server pack')
+parser.add_argument('--viewport', type=int, nargs=2, default=[640, 360], metavar=('WIDTH', 'HEIGHT'))
+parser.add_argument('--snapshot', type=int, action='append', help='Render a numbered capture; repeat for a set of states')
+parser.add_argument('--manifest-only', action='store_true', help='Export captures for the shared preview tools')
 parser.add_argument('--screen-prefix', help='Render only captured screen IDs starting with this prefix')
 parser.add_argument('--output', type=Path, default=root / 'build/reports/dialog-preview')
 args = parser.parse_args()
@@ -35,6 +39,8 @@ def collect_glyphs(value):
 
 seen = set()
 for path in sorted((root / 'build/dialog-snapshots').glob('*.yml')):
+    if args.snapshot and int(path.stem.split('-', 1)[0]) not in args.snapshot:
+        continue
     if args.screen_prefix and not path.stem.split('-', 1)[-1].startswith(args.screen_prefix):
         continue
     serialized = path.read_text()
@@ -78,15 +84,20 @@ for path in sorted((root / 'build/dialog-snapshots').glob('*.yml')):
         **({'exit-button': {'id': 'exit', 'text-key': 'exit.text',
                             'tooltip-key': 'exit.tooltip', 'width': screen['exit']['width']}}
            if 'exit' in screen else {}),
-        'variants': [{'id': 'default'}], 'viewport': [640, 360],
+        'variants': [{'id': 'default'}], 'viewport': args.viewport,
     })
 if not seen:
     parser.error('No dialog snapshots: run ./gradlew test first')
 manifest['glyphs'] = [{'character': c, 'provider': font} for c, font in sorted(glyphs.items())]
 generated = root / 'build/dialog-preview-manifest.yml'
 generated.write_text(yaml.safe_dump(manifest, allow_unicode=True, sort_keys=False))
+if args.manifest_only:
+    print(generated)
+    raise SystemExit(0)
 command = [sys.executable, '-B', str(args.ops_root / '.agents/skills/design-ruscrafting-surfaces/scripts/render_plugin_surface_dump.py'),
            '--manifest', str(generated), '--project-root', str(root), '--output', str(args.output)]
 if args.client_jar:
     command += ['--client-jar', str(args.client_jar)]
+if args.resource_pack:
+    command += ['--resource-pack', str(args.resource_pack)]
 raise SystemExit(subprocess.run(command).returncode)

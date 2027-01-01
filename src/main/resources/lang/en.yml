@@ -220,10 +220,12 @@ menu:
       - '<description>'
       - ''
       - '<state>  <#b8b8b8>·  Level <#92bed8><level>/<max>'
-      - '<#b8b8b8>XP <#92bed8><xp> / <required> <#b8b8b8>(<progress>%)'
+      - '<experience>'
       - ''
       - '<#b8b8b8>Joining: <join_price>  <#b8b8b8>·  Leaving: <leave_price>'
       - '<retention>'
+    experience: '<#b8b8b8>XP <#92bed8><xp> / <required> <#b8b8b8>(<progress>%)'
+    maximum: '<#f4d87a>Maximum level'
     scale-name: '<#92bed8>Levels and rewards'
     scale-lore:
       - ''
@@ -333,37 +335,27 @@ menu:
     hours-title: '<#20252b><job> · <date>'
     summary-name: '<#d8a657>Earnings'
     summary-lore:
-      - '<#8c8c8c>Today'
-      - '<#e6fff3>Money: <#92bed8><today_money> <#8c8c8c>· <#e6fff3>XP: <#92bed8><today_xp>'
-      - '<#8c8c8c>This hour'
-      - '<#e6fff3>Money: <#92bed8><hour_money> <#8c8c8c>· <#e6fff3>XP: <#92bed8><hour_xp>'
-      - '<#8c8c8c>Last 7 days'
-      - '<#e6fff3>Money: <#92bed8><week_money> <#8c8c8c>· <#e6fff3>XP: <#92bed8><week_xp>'
-      - ''
-      - '<#92bed8>Click to open history'
-    today-name: '<#d8a657>Today · <date>'
+      - '<#e8dfd2>Today   <#f4d87a><today_money><white>💰</white>   <#86dcf1><today_xp> XP'
+      - '<#e8dfd2>This hour   <#f4d87a><hour_money><white>💰</white>   <#86dcf1><hour_xp> XP'
+      - '<#e8dfd2>Last 7 days   <#f4d87a><week_money><white>💰</white>   <#86dcf1><week_xp> XP'
+    today-name: '<#9bd48d>Today · <date>'
     day-name: '<#e6fff3><date>'
     day-lore:
-      - '<#e6fff3>Money: <#92bed8><money>'
-      - '<#e6fff3>XP: <#92bed8><xp>'
+      - '<#e8dfd2><date>   <#f4d87a><money><white>💰</white>   <#86dcf1><xp> XP'
       - ''
-      - '<#92bed8>Click for the hourly breakdown'
-    day-summary-name: '<#d8a657><date>'
+      - '<#c4abff>Hourly earnings'
+    day-summary-name: '<#f4d87a><date>'
     day-summary-lore:
-      - '<#e6fff3>Money that day: <#92bed8><money>'
-      - '<#e6fff3>XP that day: <#92bed8><xp>'
+      - '<#e8dfd2>Day total   <#f4d87a><money><white>💰</white>   <#86dcf1><xp> XP'
     hour-name: '<#e6fff3><from>–<to>'
     hour-lore:
-      - '<#e6fff3>Money: <#92bed8><money>'
-      - '<#e6fff3>XP: <#92bed8><xp>'
-    loading-name: '<#d8a657>Calculating earnings…'
+      - '<#f4d87a><money><white>💰</white>   <#86dcf1><xp> XP'
+    loading-name: '<#c4abff>Loading earnings…'
     loading-lore:
-      - '<#e6fff3>Hourly totals are read in the background.'
-      - '<#8c8c8c>This menu will refresh automatically.'
-    unavailable-name: '<#e36d6d>History temporarily unavailable'
+      - '<#e8dfd2>Totals will appear automatically.'
+    unavailable-name: '<#ff6b61>History temporarily unavailable'
     unavailable-lore:
-      - '<#e6fff3>Jobs and payouts continue to work.'
-      - '<#8c8c8c>Try opening the job card again later.'
+      - '<#e8dfd2>Open Earnings again later.'
 
   leaderboard:
     selector-title: '<#20252b>Leaders'
@@ -578,6 +570,9 @@ booster:
       - '<#d5c6e7>Only the <#fff2df>duration <#d5c6e7>stacks'
 
 dialog:
+  paging:
+    previous: '<#92bed8>Previous'
+    next: '<#92bed8>Next'
   shop:
     description: '<#e8dfd2>Boosts increase <#9bd48d>income and XP<#e8dfd2> from work.<newline>Vote for the server with <#92bed8>/vote<#e8dfd2> to earn tokens.'
     processing: '<#e8dfd2>Checking the payment. Watch chat for the result.'
@@ -601,17 +596,39 @@ dialog:
     description: '<#e8dfd2>A check mark indicates an active job.'
 
   job:
+    overview:
+      - '<description>'
+      - '<rewards>'
+      - ''
+      - '<state>   <#e8dfd2>Level <#c4abff><level>/<max>'
+      - '<experience>'
+      - '<#e8dfd2>Join <join_price>   <#e8dfd2>Leave <leave_price>'
+      - '<retention>'
     description: '<italic:false><#e6fff3>Progress in this job by performing its in-game activities.<newline><#969696>Levels and rewards, earnings history, rankings, and boosts are below.'
   leave:
     description: '<italic:false><#e6fff3>You are about to leave this job.<newline><#969696>Review the conditions below. Leaving requires your confirmation.'
   levels:
-    description: '<#e8dfd2>Pick a level to see the requirements and rewards.'
+    current: '<#e8dfd2>Level <#c4abff><level> of <max>'
+    maximum: '<#f4d87a>Maximum level <level>'
+    progress: '<#86dcf1><xp> / <target> XP'
+    next: '<#86dcf1><remaining> XP <#e8dfd2>left until level <#f4d87a><level>'
+    short: 'Lv. <level>'
+    threshold: '<#86dcf1><xp> XP'
+    now: '<#f4d87a>Current'
 
   earnings:
-    description: '<#e8dfd2>Choose a day to see hourly earnings.'
+    empty: '<#e8dfd2>No earnings in the last <#f4d87a><days> days<#e8dfd2>.<newline>Earn job XP or receive your first payout.'
+    today: '<#9bd48d>Today'
+    hour: '<#e8dfd2>This hour'
+    week: '<#e8dfd2>Last 7 days'
+    history: '<#e8dfd2>Last <#f4d87a><days> days    <#c4abff><page> of <pages>'
+    experience: '<#86dcf1><xp> XP'
+    money: '<#f4d87a><money><white>💰</white>'
 
   earnings-hours:
-    description: '<#e8dfd2>Select an hour to see income and XP.'
+    moscow: '<#c4abff>Day total, MSK'
+    zone: '<#c4abff>Day total, <zone>'
+    empty: '<#e8dfd2>No earnings on this day.'
 
   leaderboard-selector:
     description: '<#e8dfd2>Compare total levels or select a specific job.'

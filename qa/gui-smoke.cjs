@@ -200,8 +200,8 @@ async function runScenario (bot, config) {
   state = snapshot(window)
   state.openMs = catalogOpen.openMs
   state.catalogIconInventoryDelta = inventoryCount(bot, 'crafting_table') - catalogIconBefore
-  record(results, 'catalog', 'catalog opens under 1.5 s, keeps the selector protected, and has eleven job cards', state,
-    /catalog|Каталог/i.test(state.title) && countCatalogCards(state) === 11 &&
+  record(results, 'catalog', 'catalog opens under 1.5 s, keeps the selector protected, and has twelve job cards', state,
+    /catalog|Каталог/i.test(state.title) && countCatalogCards(state) === 12 &&
       hasNamedItem(state, /^(?:Explorer|Исследователь)$/i) &&
       state.openMs < 1500 && state.catalogIconInventoryDelta === 0 &&
       !hasNamedItem(state, /^(?:Close|Закрыть)$/i))
@@ -210,11 +210,11 @@ async function runScenario (bot, config) {
   window = await clickNext(bot, 29)
   state = snapshot(window)
   const minerLevelLore = state.slots.find((item) => /(?:Level|Уровень) 1$/.test(item.name))?.lore ?? []
-  record(results, 'miner level lore', 'each reward is a separate lore row and money uses a postfix coin glyph', state,
+  record(results, 'miner level lore', 'base pay and the ore bonus each have their own row with a postfix coin glyph', state,
       minerLevelLore.length >= 5 &&
       minerLevelLore.every((line) => !/[\u0000-\u001f\u007f]/u.test(line)) &&
       // Mineflayer currently decodes the glyph's two UTF-16 surrogate units as six U+FFFD characters.
-      minerLevelLore.some((line) => /\d(?:[\d ,.]*\d)?\s(?:💰|\uFFFD{6})(?:\s|$)/u.test(line)) &&
+      minerLevelLore.filter((line) => /\d(?:💰|\uFFFD{6})(?:\s|$)/u.test(line)).length === 2 &&
       minerLevelLore.every((line) => !line.includes('$')))
 
   window = await clickNext(bot, 45)
@@ -274,8 +274,8 @@ async function runScenario (bot, config) {
   window = await openJobs(bot)
   window = await clickNext(bot, 24)
   state = snapshot(window)
-  record(results, 'leaderboard selector', 'global ranking plus eleven per-job ranking routes', state,
-    hasSlot(state, 4) && countCatalogCards(state) === 11)
+  record(results, 'leaderboard selector', 'global ranking plus twelve per-job ranking routes', state,
+    hasSlot(state, 4) && countCatalogCards(state) === 12)
 
   window = await clickNext(bot, 4)
   if (!hasSlot(snapshot(window), 49)) {

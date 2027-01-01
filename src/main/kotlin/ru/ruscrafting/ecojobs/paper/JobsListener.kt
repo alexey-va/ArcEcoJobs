@@ -2,6 +2,7 @@ package ru.ruscrafting.ecojobs.paper
 
 import com.destroystokyo.paper.event.player.PlayerLaunchProjectileEvent
 import com.willfp.ecojobs.api.event.PlayerJobExpGainEvent
+import com.willfp.ecojobs.jobs.Jobs
 import org.bukkit.event.Event
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -36,6 +37,7 @@ class JobsListener(
     private val menu: JobsMenu,
     private val boosts: BoostService,
     private val vouchers: VoucherService,
+    private val isProfession: (String) -> Boolean = { Jobs.getByID(it) != null },
 ) : Listener {
     private val pending = mutableMapOf<UUID, UUID>()
 
@@ -96,8 +98,18 @@ class JobsListener(
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onRootJobsCommand(event: PlayerCommandPreprocessEvent) {
         if (!settings().interceptEcoJobsRoot) return
-        val command = event.message.trim().lowercase()
-        if (command != "/jobs" && command != "/job") return
+        val message = event.message.trim()
+        val label = message.substringBefore(' ').lowercase()
+        when (label) {
+            "/ecojobs", "/ecojobs:ecojobs" -> if (' ' in message) return
+            "/job", "/jobs", "/ecojobs:job", "/ecojobs:jobs" -> {
+                // EcoJobs also opens its old level GUI for /jobs <profession>.
+                // Leave native commands (including join and leave) to their owner.
+                val argument = message.substringAfter(' ', "").trimStart()
+                if (argument.isNotEmpty() && (' ' in argument || !isProfession(argument.lowercase()))) return
+            }
+            else -> return
+        }
         event.isCancelled = true
         if (event.player.hasPermission("arcecojobs.use")) menu.openRoot(event.player)
         else event.player.sendMessage(locale.render("message.no-permission", event.player))

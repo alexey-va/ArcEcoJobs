@@ -38,6 +38,8 @@ internal object JobsDialogScreens {
         direct: Boolean,
         processing: Boolean,
         leaderboard: LeaderboardPage?,
+        progress: ProgressPage?,
+        openHours: (Int) -> Unit,
         careers: List<Career>,
         openJob: (String) -> Unit,
         actionable: (String, Int?) -> Boolean,
@@ -58,12 +60,14 @@ internal object JobsDialogScreens {
         val columns = when {
             detailSlot != null -> 1
             view is JobsView.Shop -> JobsShopLayout.columns(view.offers)
-            view is JobsView.EarningsHours -> 4
+            view is JobsView.Earnings -> 1
             else -> 2
         }
         val buttonWidth = when {
             view is JobsView.Shop -> JobsShopLayout.WIDTH
-            columns == 4 -> 102
+            view is JobsView.Earnings -> JobsProgressLayout.DAY_WIDTH
+            view is JobsView.Levels || view is JobsView.EarningsHours ||
+                view is JobsView.Catalog && view.activeOnly -> JobsMainLayout.WIDTH
             view == JobsView.Main || view is JobsView.JobCard -> JobsMainLayout.WIDTH
             else -> 230
         }
@@ -90,6 +94,8 @@ internal object JobsDialogScreens {
                 id = PaperDialogActionId.of(id.replace('-', '_')), label = JobsDialogStyle.role(label, role),
                 tooltip = JobsDialogStyle.text(tooltip), width = buttonWidth, onClick = { action() },
             )
+        fun pageCaption(id: String, title: Component) =
+            if (buttonWidth == JobsMainLayout.WIDTH) locale.render("dialog.paging.$id", player) else title
         val closeButton = button("close", locale.render("common.close-name", player),
             locale.render("dialog.close-tooltip", player), JobsDialogStyle.Role.MUTED, close)
         fun screen(title: Component, body: List<PaperDialogBody>, actions: List<PaperDialogButton>, back: PaperDialogButton, suffix: String = "") =
@@ -107,6 +113,12 @@ internal object JobsDialogScreens {
                 columns = if (actions.size <= 1) 1 else columns,
             )
         val selected = rows.firstOrNull { it.slot == detailSlot }
+        if (selected != null && view is JobsView.Levels) {
+            val parent = button("detail_back", JobsDialogStyle.back(locale.render("common.back-name", player)),
+                locale.render("common.back-lore", player), JobsDialogStyle.Role.MUTED) { detail(null) }
+            val level = JobsProgressLayout.panel(JobsDialogStyle.text(join(lore(selected.item))), DialogTables.PanelSkin.PLUM)
+            return JobsMainLayout.progress(screen(name(selected.item), listOf(level), emptyList(), parent, ".detail"))
+        }
         if (selected != null) return screen(
             name(selected.item),
             listOf(DialogTables.framedBody(JobsDialogStyle.text(join(lore(selected.item))), frame = when (view) {
@@ -132,6 +144,9 @@ internal object JobsDialogScreens {
         }
         when (view) {
             JobsView.Main, is JobsView.JobCard, is JobsView.JoinConfirm, is JobsView.LeaveConfirm, is JobsView.ShopConfirm -> Unit
+            is JobsView.Earnings, is JobsView.EarningsHours, is JobsView.Levels -> progress?.let { body += it.body }
+            is JobsView.Catalog -> if (view.activeOnly) progress?.let { body += it.body }
+                else body += PaperDialogBody(locale.render("dialog.catalog.description", player), 468)
             is JobsView.Shop -> if (rows.none { it.id == "empty" }) {
                 panel(locale.render("dialog.shop.description", player), 332, DialogTables.PanelSkin.ORNATE)
             }
@@ -156,8 +171,7 @@ internal object JobsDialogScreens {
                 }), 390, DialogTables.PanelSkin.COCOA)
             }
             else -> {
-                val description = if (view is JobsView.Catalog && view.activeOnly) "active" else screenId
-                body += PaperDialogBody(locale.render("dialog.$description.description", player), 468)
+                body += PaperDialogBody(locale.render("dialog.$screenId.description", player), 468)
             }
         }
         val buttons = mutableListOf<PaperDialogButton>()
@@ -203,11 +217,17 @@ internal object JobsDialogScreens {
                 panel(join(listOf(title) + lines), 325, DialogTables.PanelSkin.PLUM)
                 return@forEach
             }
-            val tooltip = if (prose.size <= 1) join(prose) else join(listOf(Component.empty()) + prose + Component.empty())
+            val tooltip = when {
+                view is JobsView.Catalog && view.activeOnly && row.id.startsWith("content_") ->
+                    join(listOf(Component.empty(), title) + prose + Component.empty())
+                prose.size <= 1 -> join(prose)
+                else -> join(listOf(Component.empty()) + prose + Component.empty())
+            }
             val buttonRole = role(row.id, row.id.substringAfter('_').toIntOrNull())
             val inline = row.id in setOf("overview", "summary", "status", "self", "empty", "confirm")
             if (inline) {
                 when (row.id) {
+                    "empty" -> panel(join(listOf(title) + lines), 300, DialogTables.PanelSkin.COCOA)
                     "overview" -> {
                         val overview = if (blocked == null) prose else {
                             val reason = lore(blocked.item).filterNot { plain.serialize(it).isBlank() }
@@ -217,13 +237,14 @@ internal object JobsDialogScreens {
                     }
                     "confirm" -> panel(join(if (row.actionable) prose else listOf(title) + lines), 340,
                         if (view is JobsView.ShopConfirm) DialogTables.PanelSkin.ORNATE else DialogTables.PanelSkin.COCOA)
-                    "summary", "status", "self" -> panel(join(listOf(title) + lines), 400, DialogTables.PanelSkin.NAVY)
+                    "summary", "status", "self" -> panel(join(listOf(title) + lines),
+                        if (view is JobsView.Earnings || view is JobsView.EarningsHours) 300 else 400, DialogTables.PanelSkin.NAVY)
                     else -> body += PaperDialogBody(JobsDialogStyle.text(join(listOf(title) + lines)), 468)
                 }
             }
             val hasForwardMarker = forward(row.id, row.id.substringAfter('_').toIntOrNull()) ||
                 view is JobsView.JobCard && row.id == "action" && buttonRole == JobsDialogStyle.Role.DESTRUCTIVE
-            val label = when {
+            val label = progress?.labels?.get(row.slot) ?: when {
                 view == JobsView.Main && careers.isNotEmpty() -> {
                     val compact = when (row.id) {
                         "active", "boosts", "help", "shop" -> locale.render("dialog.main.${row.id}", player)
@@ -265,8 +286,8 @@ internal object JobsDialogScreens {
                     label = JobsDialogStyle.back(locale.render("common.back-name", player)),
                     tooltip = locale.render("common.back-lore", player),
                 )
-                "previous" -> previous = PaperDialogNavigation.previous(control, title)
-                "next" -> next = PaperDialogNavigation.next(control, title)
+                "previous" -> previous = PaperDialogNavigation.previous(control, pageCaption(row.id, title))
+                "next" -> next = PaperDialogNavigation.next(control, pageCaption(row.id, title))
                 else -> if (view is JobsView.JobCard && row.id == "action" && buttonRole == JobsDialogStyle.Role.SAVE) {
                     buttons.add(0, control)
                 } else buttons += control
@@ -280,7 +301,26 @@ internal object JobsDialogScreens {
             return JobsMainLayout.arrange(page, careers, exit.copy(width = 200))
         }
         if (view is JobsView.JobCard) return JobsMainLayout.card(page, view.jobId, role("action", null))
-        return PaperDialogNavigation.bottom(page, previous, next)
+        if (view is JobsView.EarningsHours && progress != null) {
+            fun hourPage(id: String, target: Int): PaperDialogButton {
+                val caption = locale.render("dialog.paging.$id", player)
+                val hint = locale.render("common.$id-lore", player, mapOf(
+                    "page" to locale.text(progress.page), "pages" to locale.text(progress.pages),
+                ))
+                val control = button(id, caption, hint) { openHours(target) }
+                return if (id == "previous") PaperDialogNavigation.previous(control, caption)
+                    else PaperDialogNavigation.next(control, caption)
+            }
+            if (progress.page > 1) previous = hourPage("previous", progress.page - 1)
+            if (progress.page < progress.pages) next = hourPage("next", progress.page + 1)
+        }
+        val paged = PaperDialogNavigation.bottom(page, previous, next)
+        return when (view) {
+            is JobsView.Levels, is JobsView.EarningsHours -> JobsMainLayout.progress(paged.copy(columns = 2))
+            is JobsView.Earnings -> JobsMainLayout.progress(paged)
+            is JobsView.Catalog -> if (view.activeOnly) JobsMainLayout.progress(paged.copy(columns = 2)) else paged
+            else -> paged
+        }
     }
 
     private fun name(item: ItemStack): Component =

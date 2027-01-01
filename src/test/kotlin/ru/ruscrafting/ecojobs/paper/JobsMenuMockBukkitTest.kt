@@ -308,7 +308,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                     actions.map { it.id.value } shouldBe listOf("action", "earnings", "scale", "leaderboard", "boosts")
                     actions.map { buttonIcon(it.label) }.distinct().size shouldBe actions.size
                     caption(actions[1].label) shouldBe "Заработок ›"
-                    plain(actions[1].tooltip).contains("в фоне") shouldBe true
+                    plain(actions[1].tooltip).contains("автоматически") shouldBe true
                     verify { h.ecoJobs.job(professions[expected].first) }
                     screens.last().exitButton!!.onClick.handle(mockk(relaxed = true))
                 }
@@ -784,8 +784,9 @@ class JobsMenuMockBukkitTest : StringSpec({
                 click("info_content_0")
                 screens.last().id shouldBe "ecojobs.levels.detail"
                 click("detail_back")
+                caption(screens.last().buttons.single { it.id.value == "next" }.label).trim('‹', '›', ' ') shouldBe "Следующая"
                 click("next")
-                screens.last().buttons.any { it.id.value == "previous" } shouldBe true
+                caption(screens.last().buttons.single { it.id.value == "previous" }.label).trim('‹', '›', ' ') shouldBe "Предыдущая"
             }
         }
     }
@@ -803,12 +804,12 @@ class JobsMenuMockBukkitTest : StringSpec({
                     h.menu.open(h.player, card)
                     val body = screens.last().body.joinToString { plain(it.text) }
                     if (language == "ru-RU") {
-                        body.contains("Вступление: бесплатно") shouldBe true
-                        body.contains("Выход: бесплатно") shouldBe true
+                        body.contains("Вступление бесплатно") shouldBe true
+                        body.contains("Выход бесплатно") shouldBe true
                         body.contains("уровень и опыт сохранятся") shouldBe true
                     } else {
-                        body.contains("Joining: free") shouldBe true
-                        body.contains("Leaving: free") shouldBe true
+                        body.contains("Join free") shouldBe true
+                        body.contains("Leave free") shouldBe true
                         body.contains("level and XP will be kept") shouldBe true
                     }
                     listOf("EcoJobs", "LuckPerms", "PlaceholderAPI").none(body::contains) shouldBe true
@@ -820,8 +821,8 @@ class JobsMenuMockBukkitTest : StringSpec({
                 every { job.resetsOnQuit } returns true
                 h.menu.open(h.player, card)
                 val body = screens.last().body.joinToString { plain(it.text) }
-                body.contains("Вступление: 125.5💰") shouldBe true
-                body.contains("Выход: 25💰") shouldBe true
+                body.contains("Вступление 125.5💰") shouldBe true
+                body.contains("Выход 25💰") shouldBe true
                 body.contains("уровень и опыт будут сброшены") shouldBe true
                 val glyphs = screens.last().body.flatMap { it.text.textDescendants() }
                     .filter { "💰" in it.content() }
@@ -891,7 +892,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 joinFee = 20.0
                 click("action")
                 verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
-                screens.last().body.joinToString { plain(it.text) }.contains("Вступление: 20💰") shouldBe true
+                screens.last().body.joinToString { plain(it.text) }.contains("Вступление 20💰") shouldBe true
                 affordable = false
                 click("action")
                 verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
@@ -948,7 +949,7 @@ class JobsMenuMockBukkitTest : StringSpec({
                 every { h.ecoJobs.canJoin(h.player, job) } returns true
                 h.openDialog(JobsView.JobCard("miner", JobsView.Main))
                 val body = screens.last().body.joinToString { plain(it.text) }
-                body.contains("Вступление: 3 crystals <red>") shouldBe true
+                body.contains("Вступление 3 crystals <red>") shouldBe true
                 body.contains("Недостаточно средств или предметов") shouldBe true
                 body.contains("бесплатно") shouldBe true // The independent leave price remains free.
                 screens.last().buttons.none { it.id.value == "action" } shouldBe true
@@ -1096,6 +1097,212 @@ class JobsMenuMockBukkitTest : StringSpec({
         }
     }
 
+    "active jobs keep equipped roles and return to the same personal grid" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            menuHarness(paper, JobsMenuPresentation.DIALOG) { _, screen -> screens += screen }.use { h ->
+                val jobs = guildJobs(h)
+                val active = listOf(jobs[3], jobs[4], jobs[8])
+                every { h.ecoJobs.jobs() } returns jobs
+                every { h.ecoJobs.activeJobs(h.player) } returns active
+                every { h.ecoJobs.totalLevel(h.player) } returns 36
+                active.forEach { job ->
+                    every { h.ecoJobs.active(h.player, job) } returns true
+                    every { h.ecoJobs.level(h.player, job) } returns 12
+                }
+                fun click(id: String) {
+                    val screen = screens.last()
+                    (screen.buttons + listOfNotNull(screen.exitButton)).single { it.id.value == id }
+                        .onClick.handle(mockk(relaxed = true))
+                    paper.performTicks(1)
+                }
+                h.menu.openRoot(h.player)
+                click("active")
+                val grid = screens.last()
+                grid.assertMainGrid()
+                grid.buttons.size shouldBe 4
+                grid.buttons.take(3).all { caption(it.label).contains("Ур. 12") } shouldBe true
+                caption(grid.buttons.first().label).contains("Исследователь") shouldBe true
+                plain(grid.buttons.first().tooltip).contains("Исследователь") shouldBe true
+                click("content_2")
+                plain(screens.last().externalTitle) shouldBe "Шахтер"
+                click("back")
+                screens.last().id shouldBe "ecojobs.catalog"
+                click("back")
+                screens.last().id shouldBe "ecojobs.main"
+            }
+        }
+    }
+
+    "levels show the actual transition and both miner rates and stop at the level cap" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            val reports = mockk<EarningsService> {
+                every { report(any(), any()) } returns CompletableFuture.completedFuture(
+                    EarningsReport(emptyList(), ZoneId.of("Europe/Moscow")),
+                )
+            }
+            menuHarness(paper, JobsMenuPresentation.DIALOG, reports, useClientLocale = true,
+                languageFolder = operatorLocales("classic_survival")) { _, screen -> screens += screen }.use { h ->
+                val job = mockJob(h, displayName = "Шахтер")
+                every { job.maxLevel } returns 50
+                every { job.getExpForLevel(any()) } answers { 100.0 * Math.pow(1.2, firstArg<Int>() - 1.0) }
+                every { h.ecoJobs.description(job) } returns h.ecoJobs.legacy("&7Копайте киркой. За руду — двойная плата.")
+                every { h.ecoJobs.xp(h.player, job) } returns 42.5
+                every { h.ecoJobs.requiredXp(h.player, job) } returns "120"
+                every { h.ecoJobs.progress(h.player, job) } returns (42.5 / 120.0)
+                every { h.ecoJobs.active(h.player, job) } returns true
+                every { h.ecoJobs.jobs() } returns listOf(job)
+                every { h.ecoJobs.activeJobs(h.player) } returns listOf(job)
+                every { h.ecoJobs.rewards(h.player, job, 1) } returns listOf(
+                    h.ecoJobs.legacy("&8• &a2,50&f💰 &7за &e10 &7природных блоков."),
+                    h.ecoJobs.legacy("&8• &a+0,25&f💰 &7за каждый блок руды."),
+                )
+                fun click(id: String) {
+                    val screen = screens.last()
+                    (screen.buttons + listOfNotNull(screen.exitButton)).single { it.id.value == id }
+                        .onClick.handle(mockk(relaxed = true))
+                    paper.performTicks(2)
+                }
+                h.menu.openRoot(h.player)
+                click("job_0")
+                val overview = plain(screens.last().body.single().text)
+                overview.contains("Копайте киркой. За руду — двойная плата.") shouldBe true
+                overview.contains("2,50💰 за 10 природных блоков.") shouldBe true
+                overview.contains("+0,25💰 за каждый блок руды.") shouldBe true
+                click("scale")
+                val first = screens.last()
+                first.assertMainGrid()
+                plain(first.body.single().text).contains("42,5 / 120 опыта") shouldBe true
+                plain(first.body.single().text).contains("осталось 77,5 опыта") shouldBe true
+                caption(first.buttons[0].label).contains("Сейчас") shouldBe true
+                caption(first.buttons[1].label).contains("120 XP") shouldBe true
+                click("info_content_0")
+                val detail = plain(screens.last().body.single().text)
+                detail.contains("2,50💰 за 10 природных блоков.") shouldBe true
+                detail.contains("+0,25💰 за каждый блок руды.") shouldBe true
+                click("detail_back")
+                click("next")
+                click("info_content_0")
+                click("detail_back")
+                caption(screens.last().buttons.first().label).contains("Ур. 9") shouldBe true
+                click("back")
+                every { h.ecoJobs.level(h.player, job) } returns 50
+                every { h.ecoJobs.rewards(h.player, job, 50) } returns emptyList()
+                h.menu.open(h.player, JobsView.JobCard("miner", JobsView.Main))
+                plain(screens.last().body.single().text).contains("Максимальный уровень") shouldBe true
+                click("scale")
+                screens.last().assertMainGrid()
+                plain(screens.last().body.single().text).contains("Максимальный уровень 50") shouldBe true
+                caption(screens.last().buttons[1].label).contains("Сейчас") shouldBe true
+                screens.last().buttons.none { it.id.value == "next" } shouldBe true
+                click("info_content_1")
+                plain(screens.last().body.single().text).contains("Без отдельной награды") shouldBe true
+                verify(exactly = 0) { job.getExpForLevel(51) }
+                verify(exactly = 0) { h.ecoJobs.join(any(), any()) }
+            }
+        }
+    }
+
+    "a full day pages by local hour and keeps the total and English number format" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            val zone = ZoneId.of("Europe/Moscow")
+            val date = java.time.LocalDate.now(zone).minusDays(1)
+            val reports = mockk<EarningsService>()
+            menuHarness(paper, JobsMenuPresentation.DIALOG, reports, useClientLocale = true) { _, screen ->
+                screens += screen
+            }.use { h ->
+                mockJob(h)
+                h.player.setLocale(Locale.US)
+                val entries = (0..23).map { hour -> HourlyEarnings(
+                    h.player.uniqueId, "miner", date.atTime(hour, 0).atZone(zone).toEpochSecond() / 3600,
+                    EarningsTotals(BigDecimal("1234.5"), BigDecimal("20")),
+                ) }
+                every { reports.report(any(), "miner") } returns CompletableFuture.completedFuture(EarningsReport(entries, zone))
+                fun click(id: String) {
+                    val screen = screens.last()
+                    (screen.buttons + listOfNotNull(screen.exitButton)).single { it.id.value == id }
+                        .onClick.handle(mockk(relaxed = true))
+                    paper.performTicks(2)
+                }
+                h.openDialog(JobsView.Earnings("miner", 1, JobsView.Main))
+                paper.performTicks(1)
+                caption(screens.last().buttons.single().label).contains("29,628💰") shouldBe true
+                click("content_0")
+                screens.last().assertMainGrid()
+                repeat(3) { page ->
+                    val body = plain(screens.last().body.single().text)
+                    body.contains("29,628💰") shouldBe true
+                    body.contains("1,234.5💰") shouldBe true
+                    body.contains("%02d:00".format(page * 10)) shouldBe true
+                    if (page < 2) click("next")
+                }
+                plain(screens.last().body.single().text).contains("23:00–00:00") shouldBe true
+                click("previous")
+                click("back")
+                screens.last().id shouldBe "ecojobs.earnings"
+                every { reports.report(any(), "miner") } returns CompletableFuture.completedFuture(EarningsReport(emptyList(), zone))
+                click("content_0")
+                plain(screens.last().body.single().text).contains("No earnings on this day") shouldBe true
+            }
+        }
+    }
+
+    "history pages show only earning days and bind the selected date through the native footer" {
+        MockBukkitTestRuntime.open().use { paper ->
+            val screens = mutableListOf<PaperDialogScreen>()
+            val zone = ZoneId.of("Europe/Moscow")
+            val today = java.time.LocalDate.now(zone)
+            val reports = mockk<EarningsService>()
+            menuHarness(paper, JobsMenuPresentation.DIALOG, reports, useClientLocale = true) { _, screen ->
+                screens += screen
+            }.use { h ->
+                mockJob(h)
+                fun day(offset: Int, coins: String, xp: String) = HourlyEarnings(
+                    h.player.uniqueId, "miner", today.minusDays(offset.toLong()).atTime(12, 0).atZone(zone).toEpochSecond() / 3600,
+                    EarningsTotals(BigDecimal(coins), BigDecimal(xp)),
+                )
+                val entries = listOf(
+                    day(0, "1234.5", "250"), day(1, "35", "423.5"), day(3, "0", "44.5"),
+                    day(6, "87.5", "0"), day(13, "20", "12"), day(17, "133", "18"),
+                    day(18, "236.55", "532"), day(24, "701", "168"), day(29, "79.25", "11"),
+                    day(30, "999999", "0"),
+                )
+                every { reports.report(any(), "miner") } returns CompletableFuture.completedFuture(EarningsReport(entries, zone))
+                fun click(id: String) {
+                    val screen = screens.last()
+                    (screen.buttons + listOfNotNull(screen.exitButton)).single { it.id.value == id }
+                        .onClick.handle(mockk(relaxed = true))
+                    paper.performTicks(2)
+                }
+                h.openDialog(JobsView.JobCard("miner", JobsView.Main))
+                paper.performTicks(1)
+                click("earnings")
+                val first = screens.last()
+                first.buttons.map { it.id.value } shouldBe listOf("content_0", "content_1", "content_2", "content_3", "next")
+                caption(first.buttons[0].label).contains("1 234,5💰") shouldBe true
+                caption(first.buttons[2].label).contains("44,5 опыта") shouldBe true
+                caption(first.buttons[3].label).contains("87,5💰") shouldBe true
+                first.buttons.forEach { buttonIcon(it.label).codePoints().count() shouldBe 1L }
+                click("next")
+                click("next")
+                screens.last().buttons.map { it.id.value } shouldBe listOf("content_0", "previous")
+                click("content_0")
+                val lastDate = today.minusDays(29).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+                plain(screens.last().externalTitle).contains(lastDate) shouldBe true
+                click("back")
+                caption(screens.last().buttons.first().label).contains(lastDate) shouldBe true
+                click("back")
+                screens.last().id shouldBe "ecojobs.job"
+                every { reports.report(any(), "miner") } returns CompletableFuture.completedFuture(EarningsReport(emptyList(), zone))
+                click("earnings")
+                screens.last().buttons.isEmpty() shouldBe true
+                plain(screens.last().body.single().text).contains("начислений нет") shouldBe true
+            }
+        }
+    }
+
     "earnings dialogs load days and hours but never revive closed or superseded visits" {
         MockBukkitTestRuntime.open().use { paper ->
             val screens = mutableListOf<PaperDialogScreen>()
@@ -1133,15 +1340,16 @@ class JobsMenuMockBukkitTest : StringSpec({
                 current.complete(report)
                 paper.performTicks(1)
                 screens.last().buttons.any { it.id.value == "content_0" } shouldBe true
-                screens.last().body.joinToString { plain(it.text) }.contains("1,234.5") shouldBe true
+                screens.last().body.joinToString { plain(it.text) }.contains("1 234,5") shouldBe true
                 click("content_0")
                 screens.last().id shouldBe "ecojobs.earnings-hours"
                 requests.last().complete(report)
                 paper.performTicks(1)
-                screens.last().buttons.count { it.id.value.startsWith("info_content_") } shouldBe 24
-                click("info_content_0")
-                screens.last().id shouldBe "ecojobs.earnings-hours.detail"
-                click("detail_back")
+                screens.last().buttons.isEmpty() shouldBe true
+                val hourly = plain(screens.last().body.single().text)
+                hourly.contains("1 234,5💰") shouldBe true
+                hourly.contains("250 опыта") shouldBe true
+                hourly.contains("МСК") shouldBe true
                 click("back")
                 requests.last().completeExceptionally(IllegalStateException("unavailable"))
                 paper.performTicks(1)
